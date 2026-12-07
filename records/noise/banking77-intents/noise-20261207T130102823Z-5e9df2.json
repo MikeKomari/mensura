@@ -1,0 +1,25 @@
+{
+  "noise_id": "noise-20261207T130102823Z-5e9df2",
+  "created_at": "2026-12-07T13:01:02+00:00",
+  "mensura_version": "0.1.0",
+  "suite_name": "banking77-intents",
+  "suite_hash": "015c3ee913eddfc5e850342c9db448db770f5acc372c402fa504d864978faff6",
+  "target_name": "banking77-router",
+  "target_version": "baseline-v1",
+  "target_fingerprint": "69dafee929133b90c136c30122c9fbf247b52dc69df196470e855c15bfe68830",
+  "run_a": "20261207T125919608Z-081714",
+  "run_b": "20261207T125919673Z-c7dc25",
+  "primary_metric": "score",
+  "repeats": 3,
+  "difference": {
+    "mean": 0.006666666666666666,
+    "low": 0.0,
+    "high": 0.02,
+    "confidence": 0.95
+  },
+  "standard_error": 0.006584413878036404,
+  "minimum_detectable_change": 0.01843635885850193,
+  "recommended_tolerance": 0.028222851287232054,
+  "method": "percentile",
+  "comparison_id": "cmp-20261207T130102823Z-5e9df2"
+}

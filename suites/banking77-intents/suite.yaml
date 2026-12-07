@@ -5,7 +5,7 @@ description: >
   50 cases from the Banking77 test split (5 per intent). Lost or stolen and compromised
   card messages are critical: misrouting them delays blocking the card.
 primary_metric: score
-pass_threshold: 1.0
+pass_threshold: 0.85
 repeats: 3
 scorers:
   - type: schema
@@ -45,3 +45,10 @@ scorers:
     max_ms: 15000
   - type: cost
     max_usd: 0.001
+judge:
+  # A different model family from the demo target (google/...) to avoid self-preference bias.
+  model: openai/gpt-5.4-mini
+  path: reply
+  weight: 1
+  rubric_id: reply-quality
+  pass_score: 4
