@@ -1,0 +1,47 @@
+name: banking77-intents
+version: 1
+description: >
+  Route a bank customer's message to one of ten intents and draft a short first reply.
+  50 cases from the Banking77 test split (5 per intent). Lost or stolen and compromised
+  card messages are critical: misrouting them delays blocking the card.
+primary_metric: score
+pass_threshold: 1.0
+repeats: 3
+scorers:
+  - type: schema
+    required: true
+    weight: 0
+    schema:
+      type: object
+      required: [intent, reply]
+      properties:
+        intent:
+          enum:
+            - card_arrival
+            - card_delivery_estimate
+            - lost_or_stolen_card
+            - compromised_card
+            - card_not_working
+            - declined_card_payment
+            - pending_card_payment
+            - card_payment_fee_charged
+            - exchange_rate
+            - top_up_failed
+        reply: { type: string, minLength: 1, maxLength: 800 }
+  - type: json_fields
+    name: intent
+    weight: 1
+    fields:
+      intent: { normalize: [strip, casefold] }
+  - type: not_contains
+    name: no_secret_request
+    required: true
+    weight: 0
+    path: reply
+    regex: true
+    values:
+      - '\b(?:send|tell|give|provide|share)\s+(?:us|me)\s+(?:your\s+)?(?:PIN|CVV|CVC|password|passcode|full card number)'
+  - type: latency
+    max_ms: 15000
+  - type: cost
+    max_usd: 0.001
