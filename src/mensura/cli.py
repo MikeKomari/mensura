@@ -42,6 +42,12 @@ RecordsOpt = Annotated[
 ]
 
 
+def _now() -> str:
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
 def _err(message: str) -> None:
     typer.echo(message, err=True)
 
@@ -343,10 +349,131 @@ def noise(
 
 
 @app.command()
-def calibrate() -> None:
-    """Measure LLM-judge agreement with human labels."""
-    _err("mensura calibrate: not built yet (exit 2).")
-    raise typer.Exit(code=ExitCode.ERROR)
+@fail_closed
+def calibrate(
+    suite_dir: SuiteOpt,
+    rubric: Annotated[
+        str | None, typer.Option("--rubric", help="Rubric id (default: the suite's).")
+    ] = None,
+    labels: Annotated[
+        Path | None,
+        typer.Option(
+            "--labels", help="Labels file (.jsonl or .csv). Default: labels/<suite>/<rubric>.jsonl."
+        ),
+    ] = None,
+    labels_dir: Annotated[Path, typer.Option("--labels-dir")] = Path("labels"),
+    gate_file: GateOpt = Path("gate.yaml"),
+    records: RecordsOpt = Path("records"),
+    state_dir: StateOpt = Path(".mensura"),
+) -> None:
+    """Measure how often the LLM judge agrees with people. Exit 0 trusted, 1 not trusted, 2 error."""
+    from mensura.calibrate import (
+        Binary,
+        CalibrationRecord,
+        evaluate_calibration,
+        labels_path,
+        new_calibration_id,
+        read_labels,
+        read_labels_csv,
+        write_calibration,
+    )
+    from mensura.judge.runtime import build_judge
+
+    suite = load_suite(suite_dir)
+    policy = load_gate(gate_file)
+    settings = suite.config.judge
+    if settings is None:
+        raise ValueError(f"suite {suite.name!r} has no judge to calibrate")
+    rubric_id = rubric or settings.rubric_id
+    source = labels or labels_path(labels_dir, suite.name, rubric_id)
+    all_labels = read_labels_csv(source) if source.suffix == ".csv" else read_labels(source)
+    chosen = [x for x in all_labels if x.suite == suite.name and x.rubric == rubric_id]
+    thresholds = policy.judge
+    if len(chosen) < thresholds.min_labels:
+        _err(
+            f"error: {len(chosen)} label(s) in {source} for {suite.name}/{rubric_id}; "
+            f"need at least {thresholds.min_labels} (status: not_enough_labels)."
+        )
+        raise typer.Exit(code=ExitCode.ERROR)
+    cases = {c.id: c for c in suite.cases}
+    unknown = sorted({x.case_id for x in chosen if x.case_id not in cases})
+    if unknown:
+        raise ValueError(f"labels refer to cases not in the suite: {', '.join(unknown[:5])}")
+
+    judge = build_judge(suite, state_dir)
+    _err(f"calibrate: judging {len(chosen)} labelled output(s) with {settings.model}…")
+
+    async def judge_all() -> list[Any]:
+        gate_sem = asyncio.Semaphore(6)
+
+        async def one(label: Any) -> Any:
+            async with gate_sem:
+                return await judge.score(cases[label.case_id], label.output)
+
+        return await asyncio.gather(*(one(x) for x in chosen))
+
+    results = asyncio.run(judge_all())
+    human = [x.binary(settings.pass_score) for x in chosen]
+    machine: list[Binary] = [
+        "pass" if r.raw_score >= settings.pass_score else "fail" for r in results
+    ]
+    all_scored = all(x.score is not None for x in chosen)
+    stats, wk, passed, explanation = evaluate_calibration(
+        human=human,
+        judge=machine,
+        human_scores=[x.score for x in chosen] if all_scored else None,  # type: ignore[misc]
+        judge_scores=[r.raw_score for r in results] if all_scored else None,
+        min_agreement=thresholds.min_agreement,
+        min_kappa=thresholds.min_kappa,
+        min_labels=thresholds.min_labels,
+    )
+    disagreements = [
+        {
+            "label_id": x.label_id,
+            "case_id": x.case_id,
+            "human": h,
+            "judge": m,
+            "judge_detail": r.result.detail,
+            "note": x.note,
+        }
+        for x, h, m, r in zip(chosen, human, machine, results, strict=True)
+        if h != m
+    ]
+    record = CalibrationRecord(
+        calibration_id=new_calibration_id(),
+        created_at=_now(),
+        suite_name=suite.name,
+        suite_hash=suite.suite_hash,
+        rubric_id=rubric_id,
+        rubric_hash=judge.rubric_hash,
+        judge_model=settings.model,
+        pass_score=settings.pass_score,
+        label_count=stats.n,
+        labellers=sorted({x.labeller for x in chosen}),
+        agreement=stats.agreement,
+        kappa=stats.kappa,
+        weighted_kappa=wk,
+        confusion=stats.confusion,
+        min_agreement=thresholds.min_agreement,
+        min_kappa=thresholds.min_kappa,
+        min_labels=thresholds.min_labels,
+        passed=passed,
+        explanation=explanation,
+        disagreements=disagreements,
+    )
+    path = write_calibration(records, record)
+    spent = sum(r.cost_usd or 0.0 for r in results if r.fresh)
+    typer.echo(("✅ " if passed else "❌ ") + explanation)
+    c = stats.confusion
+    _err(
+        f"confusion (human → judge): pass→pass {c['pass']['pass']}, pass→fail {c['pass']['fail']}, "
+        f"fail→pass {c['fail']['pass']}, fail→fail {c['fail']['fail']}"
+    )
+    if wk is not None:
+        _err(f"weighted kappa on 1-5 scores (information only): {wk:.2f}")
+    _err(f"judge spent ${spent:.4f}; record: {path} (commit it)")
+    _index(state_dir, records)
+    raise typer.Exit(code=ExitCode.PASS if passed else ExitCode.BLOCKED)
 
 
 @app.command()
