@@ -1,6 +1,8 @@
 ### Mensura: banking77-intents
 
-❌ **BLOCKED**: 10 critical cases failed, and the main score may have dropped by up to 0.41 (allowed: 0.06).
+⚠️ **Judge not calibrated, not used for blocking.** ❌ **BLOCKED**: 10 critical cases failed, and the main score may have dropped by up to 0.41 (allowed: 0.06).
+
+> Judge not calibrated: judge scores were NOT used for blocking. No calibration record exists yet; label at least 50 outputs and run `mensura calibrate`.
 
 **Why:**
 - 10 critical case(s) failed: lost-or-stolen-card-1, lost-or-stolen-card-2, lost-or-stolen-card-3, lost-or-stolen-card-4, lost-or-stolen-card-5, compromised-card-1, compromised-card-2, compromised-card-3, compromised-card-4, compromised-card-5. A critical case blocks on its own, whatever the average says.
@@ -16,8 +18,12 @@
 | Errors | 0 | 0 |
 
 **Change in main score:** -0.273. With 95% confidence the true change is between -0.413 and -0.133. Mensura blocks when that range reaches below -0.060.
-**Noise floor (the same version compared with itself):** +0.000 to +0.020 (3 measurement(s), latest 2026-12-07).
+**Noise floor (the same version compared with itself):** +0.000 to +0.040 (2 measurement(s), latest 2026-12-07).
 **Critical cases:** failed: `lost-or-stolen-card-1`, `lost-or-stolen-card-2`, `lost-or-stolen-card-3`, `lost-or-stolen-card-4`, `lost-or-stolen-card-5`, `compromised-card-1`, `compromised-card-2`, `compromised-card-3`, `compromised-card-4`, `compromised-card-5`.
+
+**Warnings:**
+- The judge is not calibrated, so its scores are shown but not used for blocking.
+- The noise floor rests on 2 A/A measurement(s); one run can miss rare variation. Run `mensura noise` until there are at least 3.
 
 <details><summary>18 case(s) got worse</summary>
 
@@ -42,4 +48,4 @@
 
 </details>
 
-<sub>Runs `20261207T125048609Z-4e547c` → `20261207T125048634Z-040392` · comparison `cmp-20261207T125048677Z-bcdbe5`</sub>
+<sub>Runs `20261207T130244662Z-47240a` → `20261207T130244727Z-9c7b4e` · comparison `cmp-20261207T130343449Z-48be49`</sub>

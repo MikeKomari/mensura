@@ -54,8 +54,8 @@ v1 is distributed through git tags only; there is no PyPI package.
 
 ## Judge not calibrated
 - **Symptom:** report's first line says the judge is not used for blocking.
-- **Check:** `ls records/calibration/`; the latest record's judge model, rubric hash and suite hash must match the current ones.
-- **Fix:** label at least 50 cases in the UI (`uv run mensura serve`, Labelling page) or a CSV, then `uv run mensura calibrate --suite <suite> --rubric <rubric>`, and commit the new record. If agreement stays below threshold, improve the rubric and re-label.
+- **Check:** `ls records/calibration/<suite>/`; the latest record's judge model, rubric hash and suite hash must match the current ones.
+- **Fix:** label at least 50 outputs in the UI (`uv run mensura serve`, Labelling page) or in a blind CSV sheet (`uv run python scripts/export_label_sheet.py --suite <suite> --rubric <rubric> --run <run_id>:30 --run <run_id>:30 --out labels/<suite>/sheet.csv`), then `uv run mensura calibrate --suite <suite> [--labels <sheet>.csv]`, and commit the new record. Label a mix of good and bad outputs; with only one kind, kappa is undefined and calibration fails. If agreement stays below threshold, improve the rubric and re-label.
 - **Roll back if the fix fails:** keep the judge out of the gate; it is already excluded.
 - **Escalate to:** the suite owner.
 

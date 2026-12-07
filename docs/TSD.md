@@ -114,7 +114,7 @@ budget_usd_per_run: OPEN QUESTION
 - A comparison only accepts runs with status `completed`.
 
 ### Records (`records/`, committed)
-`records/noise/<id>.json` and `records/calibration/<id>.json`. They live in the repository so CI can read them; local state is empty in CI.
+`records/noise/<suite>/<id>.json` and `records/calibration/<suite>/<id>.json`. They live in the repository so CI can read them; local state is empty in CI.
 
 ### Labels (`labels/<suite>/<rubric>.jsonl`, committed)
 One line per label, keyed by a client-generated `label_id` so a retried save is not stored twice. Same fields as `LabelInput` in the [API contract](api/openapi.yaml). CSV import for `mensura calibrate` uses the same columns.
@@ -146,7 +146,7 @@ One line per label, keyed by a client-generated `label_id` so a retried save is 
 - **Judge calls** go through the cache and count against the run budget.
 
 ## Calibration
-Labels are pass/fail or a 1–5 score. Scores are turned into pass/fail at the suite's `pass_threshold` for the gate decision. Reported: agreement rate, Cohen's kappa (unweighted on pass/fail; linear-weighted on 1–5 scores, shown for information), and a confusion table. With fewer than `min_labels` labels the status is `not_enough_labels`, which counts as uncalibrated.
+Labels are pass/fail or a 1–5 score. Scores are turned into pass/fail at the judge's `pass_score` (default 4) for the gate decision; the judge's own 1–5 score is turned into pass/fail the same way. Reported: agreement rate, Cohen's kappa (unweighted on pass/fail; linear-weighted on 1–5 scores, shown for information), and a confusion table. With fewer than `min_labels` labels the status is `not_enough_labels`, which counts as uncalibrated.
 
 ## Anonymizer
 Runs locally, never calls the network. Detectors: email; Indonesian phone (`+62…`, `62…`, `08…`, with separators); NIK (16 digits, plausible province and birth-date segments); NPWP (`99.999.999.9-999.999` and 15/16-digit forms); bank account numbers (10–16 digits near words such as *rek*, *rekening*, *no. rek*, *a/n*); names (optional NER, extra install). Each value maps to a stable placeholder (`PERSON_1`, `NIK_1`) through a mapping file, so the same person keeps the same placeholder across files. **The mapping file and the review report contain the real data**; both are written under `.mensura/anonymize/` (git-ignored) and the CLI prints a reminder. Recall is measured on a synthetic, generated set with known answers in `tests/data/pii_synthetic.jsonl`.

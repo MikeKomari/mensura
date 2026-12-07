@@ -14,6 +14,7 @@ What can break, what users see, and what happens next. Mensura is a local tool a
 | Suite | Invalid file (bad YAML, duplicate case ids) | Loader validation | ERROR, exit 2, with file and line | None | Fix in a PR |
 | Judge | Uncalibrated, below threshold, or stale | Calibration record check | First report line: "judge not used for blocking"; gate uses other scorers | Judge scores shown but not gated | [Judge not calibrated](runbook.md#judge-not-calibrated) |
 | Judge | Returns invalid structured output | pydantic validation | Repeat counted as error after one retry | Retry once | [Provider errors](runbook.md#provider-errors-or-rate-limits) |
+| Judge | Provider HTTP 429/5xx or timeout | `ProviderError(retryable=True)` | Repeat counted as error only after the target's retry count is used up (found in the 2026-12-07 demo: one HTTP 500 turned a noise run into ERROR before retries existed) | Exponential backoff with jitter; budget checked before every attempt | [Provider errors](runbook.md#provider-errors-or-rate-limits) |
 | Gate config | Tolerance tighter than the measured noise | Compare reads noise record | Warning in report; A/A might block | None | [Gate blocks on noise](runbook.md#gate-blocks-on-noise) |
 | Gate config | No noise record for this suite/target | Compare | Warning "noise floor not measured" | None | Run `mensura noise` and commit the record |
 | Response cache | Corrupt or unreadable `cache.sqlite` | SQLite error on open | ERROR, exit 2 | None | [Cache problems](runbook.md#cache-problems) |

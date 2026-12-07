@@ -52,7 +52,20 @@ The demo suite has 50 bank-customer messages from the Banking77 dataset (CC BY 4
 | Baseline vs. itself | ✅ PASS, exit 0 | `mensura compare … --baseline targets/banking77-baseline.yaml --candidate targets/banking77-baseline.yaml` |
 | Planted regression (`regression-demo` prompt) | ❌ BLOCKED, exit 1: all 10 critical cases failed; main score 0.900 → 0.627 (95% range of the change −0.413 to −0.133) | `mensura compare … --candidate targets/banking77-regression-demo.yaml` |
 
-The blocked comparison's PR-comment summary is in [docs/examples/regression-demo-report.md](docs/examples/regression-demo-report.md). Judge agreement: `TBD` (needs human labels, Phase 3).
+The blocked comparison's PR-comment summary is in [docs/examples/regression-demo-report.md](docs/examples/regression-demo-report.md).
+
+### The LLM judge (not trusted yet)
+The suite also asks a judge (`openai/gpt-5.4-mini`, a different model family from the target) to score each reply 1–5 against [rubric.md](suites/banking77-intents/rubric.md). Until people have labelled at least 50 replies and the judge agrees with them often enough, its scores are shown but never block, and every report's first line says so. Numbers from the re-run on 2026-12-07 (`./scripts/demo.sh` after adding the judge, plus one more `mensura noise` because one measurement hit a judge HTTP 500, which exposed a missing retry, now fixed):
+
+| What | Result | Command |
+|---|---|---|
+| Judge cost | about $0.0006 per reply; $0.089 to judge the 150 baseline replies | `mensura run --suite suites/banking77-intents --target targets/banking77-baseline.yaml` |
+| Judge scores, baseline vs. regression demo (information only) | mean 4.22 vs. 4.21; scored 4 or 5 on 92.7% vs. 88.7% of replies | read from the two runs' `results.jsonl` |
+| Noise floor with the judge-enabled suite, 3 measurements | ranges +0.000 to +0.020, +0.000 to +0.040, +0.000 to +0.040; recommended tolerance 0.056 (unchanged) | `mensura noise …` (×3) |
+| Verdicts | unchanged: A/A ✅ PASS (exit 0), regression ❌ BLOCKED (exit 1, same numbers as above) | the two `compare` commands |
+| Judge agreement with people | `TBD`: waiting for human labels on [the labelling sheet](labels/banking77-intents/reply-quality-sheet.csv) | `mensura calibrate --suite suites/banking77-intents --labels labels/banking77-intents/reply-quality-sheet.csv` |
+
+What this shows: the planted regression breaks the intent label, not the wording of the reply, so the judge barely notices it and the exact intent check catches it. A judge complements exact checks; it does not replace them. Once the judge is calibrated it joins the main score, so the noise floor must be measured again.
 
 ### What the noise numbers taught us
 One A/A run found no variation at all; the next found some. A single noise measurement can miss rare variation, so Mensura keeps every measurement and recommends a tolerance from the most variable one ([ADR 0016](docs/adr/0016-recommended-tolerance.md)). A simulation (`uv run python scripts/simulate_aa.py`) also showed that the popular BCa bootstrap blocks unchanged versions too often on this kind of data, so Mensura uses the percentile bootstrap ([ADR 0015](docs/adr/0015-percentile-bootstrap.md)).
@@ -68,6 +81,6 @@ One A/A run found no variation at all; the next found some. A single noise measu
 | [Runbook](docs/runbook.md) | What to do when it breaks |
 
 ## Status
-- **Works:** suites, the three target kinds, all non-judge scorers, runner (repeats, retries, cache, budget cap), `run`, `compare`, `noise`, the gate and its exit codes, Markdown/HTML/JSON reports, the demo suite.
-- **Not built yet:** LLM judge and `calibrate` (Phase 3), `anonymize` (Phase 4), `serve` and the web UI (Phase 5), the GitHub Action (Phase 6).
+- **Works:** suites, the three target kinds, all scorers, the LLM judge (rubric, cache, retries, pairwise order-swap), `calibrate` (agreement, Cohen's kappa, confusion table), runner (repeats, retries, cache, budget cap), `run`, `compare`, `noise`, the gate and its exit codes, Markdown/HTML/JSON reports, the demo suite.
+- **Not built yet:** `anonymize` (Phase 4), `serve` and the web UI (Phase 5), the GitHub Action (Phase 6). Pairwise judging is built and tested but not wired into the gate (v1 gates on pointwise scores only).
 - **Measured numbers:** see Demo results. Judge agreement is `TBD`.
