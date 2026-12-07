@@ -222,3 +222,16 @@ def test_http_429_retries_then_errors(basic_suite: Path, tmp_path: Path) -> None
         )
     )
     assert calls["n"] == 2 and manifest.totals.errors == 1
+
+
+def test_fresh_run_never_replaces_cached_responses(basic_suite: Path, tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    store = RunStore(state)
+    first = run(basic_suite, python_target("fake_targets:drifting"), state)
+    fresh = run(basic_suite, python_target("fake_targets:drifting"), state, use_cache=False)
+    again = run(basic_suite, python_target("fake_targets:drifting"), state)
+    outputs = lambda m: sorted(
+        (r.case_id, r.repeat, json.dumps(r.output)) for r in store.read_results(m.run_id)
+    )  # noqa: E731
+    assert outputs(fresh) != outputs(first)
+    assert outputs(again) == outputs(first)

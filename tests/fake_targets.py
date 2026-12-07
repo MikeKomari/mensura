@@ -47,3 +47,12 @@ def broken(request: dict[str, Any]) -> dict[str, Any]:
 
 def raw_text(request: dict[str, Any]) -> str:
     return "not the contract"
+
+
+COUNTER = {"n": 0}
+
+
+def drifting(request: dict[str, Any]) -> dict[str, Any]:
+    """Different output on every call, like an LLM at temperature > 0."""
+    COUNTER["n"] += 1
+    return {"output": {"label": f"v{COUNTER['n']}"}}

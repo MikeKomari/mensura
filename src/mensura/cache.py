@@ -44,7 +44,11 @@ def cache_key(
 
 
 class ResponseCache:
-    """Successful responses only; errors are never cached."""
+    """Successful responses only; errors are never cached.
+
+    The first stored response for a key wins: a fresh (``--no-cache``) run never replaces it,
+    so re-running an unchanged target keeps returning the same results (ADR 0004).
+    """
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -73,7 +77,7 @@ class ResponseCache:
 
     def put(self, key: str, target_name: str, response: TargetResponse) -> None:
         self._db.execute(
-            "INSERT OR REPLACE INTO responses VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO responses VALUES (?, ?, ?, ?, ?, ?)",
             (
                 key,
                 target_name,
