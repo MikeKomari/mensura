@@ -24,6 +24,7 @@ What can break, what users see, and what happens next. Mensura is a local tool a
 | Run index | Corrupt or out of date | UI shows missing runs | UI only; gate unaffected ([ADR 0006](adr/0006-jsonl-results-sqlite-index.md)) | None | [Rebuild the index](runbook.md#rebuild-the-index) |
 | Serve | Started on a non-loopback address without a password | Start-up check | Refuses to start, exit 2 | None | Set `MENSURA_SERVE_PASSWORD` or bind to 127.0.0.1 |
 | GitHub Action | PR comment fails to post | Step log | Check still passes or fails on Mensura's exit code; no comment | None | [PR comment missing](runbook.md#pr-comment-missing) |
+| Provider | Account out of credits (HTTP 402) | Not retried (4xx); every call errors | ERROR, exit 2; almost nothing spent (observed 2026-12-07: 298 calls refused, $0.0017 spent) | None | Add credits at the provider, then re-run the check |
 | GitHub Action | Pull request from a fork, or `NOUS_API_KEY` secret not set | `NOUS_API_KEY is not set` before any call | Check fails with ERROR (exit 2); no money spent | None | Set the repository secret; for forks, a maintainer re-runs the change from a branch in this repository |
 | GitHub Action | Target file is new in the pull request | Script checks the base commit | ERROR: nothing to compare with | None | Merge the new target first with a reviewed baseline, then change it |
 | Mensura release | Bad release (bug in a new version) | Failing CI in consumer repos | Wrong verdicts or crashes | None | [Roll back](runbook.md#roll-back) |
