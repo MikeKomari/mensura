@@ -1,6 +1,6 @@
 # 0009. Bootstrap over cases, using per-case means of the repeats
 
-- **Status:** Accepted
+- **Status:** Superseded by [0015](0015-percentile-bootstrap.md) (interval method only; the resampling unit stands)
 - **Date:** 2026-12-07
 
 ## Context

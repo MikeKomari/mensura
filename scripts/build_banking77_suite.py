@@ -19,9 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-SOURCE_URL = (
-    "https://raw.githubusercontent.com/PolyAI-LDN/task-specific-datasets/master/banking_data/test.csv"
-)
+SOURCE_URL = "https://raw.githubusercontent.com/PolyAI-LDN/task-specific-datasets/master/banking_data/test.csv"
 SOURCE_SHA256 = "d12d6e3bc4c3103966ae786dc435913c0c563dfa328f5a3646d0e62cfeeb474d"
 SEED = 77
 PER_INTENT = 5
@@ -47,7 +45,7 @@ OUT = Path(__file__).resolve().parents[1] / "suites" / "banking77-intents" / "ca
 def read_source(path: str | None) -> bytes:
     if path:
         return Path(path).read_bytes()
-    with urllib.request.urlopen(SOURCE_URL, timeout=60) as response:  # noqa: S310 - fixed https URL
+    with urllib.request.urlopen(SOURCE_URL, timeout=60) as response:
         data: bytes = response.read()
         return data
 

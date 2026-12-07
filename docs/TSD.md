@@ -97,6 +97,7 @@ and expects:
 ```yaml
 confidence: 0.95
 bootstrap_resamples: 10000
+bootstrap_method: percentile  # ADR 0015
 seed: 1234
 tolerance: OPEN QUESTION      # set from the measured noise floor (ADR 0012)
 critical_policy: all          # all | majority (ADR 0010)
@@ -124,7 +125,7 @@ One line per label, keyed by a client-generated `label_id` so a retried save is 
 
 **Per-case difference.** For each case, average the repeats on each side, then subtract: `d = candidate_mean − baseline_mean`. Positive means better.
 
-**Confidence interval.** Re-draw the cases with replacement 10,000 times (fixed seed), take the mean of `d` each time, and use the BCa method to read off the 95% interval ([ADR 0009](adr/0009-bootstrap-unit-and-method.md)). The report also gives the **smallest change the suite can detect**: about 2.8 × the bootstrap standard error (95% confidence, 80% power).
+**Confidence interval.** Re-draw the cases with replacement 10,000 times (fixed seed), take the mean of `d` each time, and read off the 95% interval with the percentile method ([ADR 0009](adr/0009-bootstrap-unit-and-method.md), [ADR 0015](adr/0015-percentile-bootstrap.md)). The report also gives the **smallest change the suite can detect**: about 2.8 × the bootstrap standard error (95% confidence, 80% power).
 
 **Gate order.** Every rule is evaluated and every reason is reported; the verdict is the worst outcome.
 1. **ERROR** if: a run is not `completed`; suite hashes differ; error rate above `max_error_rate`; the comparison itself fails. ([ADR 0002](adr/0002-fail-closed.md), [0011](adr/0011-errors-and-missing-results.md))
@@ -134,7 +135,7 @@ One line per label, keyed by a client-generated `label_id` so a retried save is 
 5. **WARN or BLOCKED** for cost or p95 latency regressions above the set percentage.
 6. Otherwise **PASS**. Warnings (tolerance tighter than the noise floor, no noise record, cost not reported) are listed but do not change the exit code.
 
-**Noise floor.** `mensura noise` runs the baseline twice, the second time with the cache bypassed, and compares them exactly like a normal comparison ([ADR 0012](adr/0012-noise-floor-and-tolerance.md)).
+**Noise floor.** `mensura noise` runs the baseline twice, the second time with the cache bypassed, and compares them exactly like a normal comparison ([ADR 0012](adr/0012-noise-floor-and-tolerance.md)). It recommends a tolerance of at least 4.3 × the A/A standard error, which keeps the chance of blocking an unchanged version near 5% ([ADR 0016](adr/0016-recommended-tolerance.md)).
 
 ## LLM judge
 - **Rubric** (`suites/<name>/rubric.md`): scale 1–5, an anchored example for each score, and an explicit line "length is not quality". Rubric hash is part of every judge result and calibration.
