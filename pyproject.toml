@@ -37,6 +37,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mensura"]
+# The built web UI (ADR 0007): git-ignored, produced by `npm run export` in ui/, shipped in the wheel.
+artifacts = ["src/mensura/serve/static/**"]
 
 [tool.ruff]
 line-length = 100

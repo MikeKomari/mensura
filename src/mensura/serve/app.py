@@ -497,7 +497,7 @@ def create_app(settings: Settings) -> FastAPI:
         def no_ui() -> str:
             return (
                 "<!doctype html><title>Mensura</title><p>The web UI is not built. "
-                "Run <code>npm ci &amp;&amp; npm run build</code> in <code>ui/</code>, "
+                "Run <code>npm ci &amp;&amp; npm run export</code> in <code>ui/</code>, "
                 "then restart <code>mensura serve</code>. The API is at <code>/api/health</code>.</p>"
             )
 

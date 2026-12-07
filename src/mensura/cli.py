@@ -546,7 +546,9 @@ def serve(
     allowed = ["127.0.0.1", "localhost", "::1"]
     if not loopback:
         allowed.append("*" if host in ("0.0.0.0", "::") else host)  # the password protects it
-    static = static_dir or (Path("ui/out") if Path("ui/out/index.html").is_file() else None)
+    packaged = Path(__file__).parent / "serve" / "static"  # ADR 0007: the UI ships in the package
+    candidates = [static_dir] if static_dir else [packaged, Path("ui/out")]
+    static = next((p for p in candidates if p is not None and (p / "index.html").is_file()), None)
     settings = Settings(
         state_dir=state_dir,
         records=records,
@@ -563,6 +565,6 @@ def serve(
     )
     if static is None:
         _err(
-            "note: web UI not built; only the API is served. Build it with `npm ci && npm run build` in ui/."
+            "note: web UI not built; only the API is served. Build it with `npm ci && npm run export` in ui/."
         )
     uvicorn.run(create_app(settings), host=host, port=port, log_level="warning")

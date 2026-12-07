@@ -195,7 +195,7 @@ paths:
   /api/labels/{label_id}:
     put:
       tags: [labels]
-      summary: Save a human label. Idempotent; the client generates label_id (UUID).
+      summary: Save a human label. Idempotent; the client generates label_id (UUID). The server copies the labelled output from the run results, so each label keeps a snapshot of what was judged.
       operationId: putLabel
       parameters:
         - { name: label_id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -209,6 +209,7 @@ paths:
         "201": { description: Label stored }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Request came from another site (Origin header), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "409": { description: label_id exists with different content, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /api/calibration:
     get:
@@ -304,7 +305,7 @@ components:
           required: [primary_metric, difference, tolerance, critical_failures, judge_status, warnings]
           properties:
             primary_metric: { type: string }
-            difference: { $ref: "#/components/schemas/Interval" }
+            difference: { allOf: [ { $ref: "#/components/schemas/Interval" } ], nullable: true, description: "null when the verdict is ERROR before a difference could be computed" }
             tolerance: { type: number }
             minimum_detectable_change: { type: number, nullable: true }
             noise_floor: { allOf: [ { $ref: "#/components/schemas/Interval" } ], nullable: true }
@@ -408,7 +409,10 @@ components:
         kappa: { type: number, nullable: true }
         confusion: { type: object, additionalProperties: { type: object, additionalProperties: { type: integer } }, nullable: true }
         thresholds: { type: object, properties: { agreement: { type: number }, kappa: { type: number } } }
-        status: { type: string, enum: [not_enough_labels, calibrated, below_threshold, stale] }
+        status:
+          type: string
+          enum: [not_enough_labels, calibrated, below_threshold, stale]
+          description: "stale: there are enough labels, but no calibration record matches the current labels, suite, rubric and judge model; run `mensura calibrate`. The server never calls the judge itself."
         judge_model: { type: string, nullable: true }
     NoiseMeasurement:
       type: object
