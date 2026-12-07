@@ -32,10 +32,30 @@ Ask an LLM the same question twice and you can get two different answers. So a s
 ## Quick start
 ```bash
 uv sync --python 3.12
-uv run mensura --help
-uv run pytest -q
+export NOUS_API_KEY=...            # Nous Portal key, for the demo target
+uv run mensura run     --suite suites/banking77-intents --target targets/banking77-baseline.yaml
+uv run mensura noise   --suite suites/banking77-intents --target targets/banking77-baseline.yaml
+uv run mensura compare --suite suites/banking77-intents \
+    --baseline targets/banking77-baseline.yaml --candidate targets/banking77-regression-demo.yaml
 ```
-Only `mensura version` works today; every other command exits 2 until it is built.
+Exit codes: `0` pass, `1` blocked, `2` error. An error never counts as a pass. Reports land in `.mensura/comparisons/<id>/` as `report.md`, `report.html` and `report.json`.
+
+## Demo results
+The demo suite has 50 bank-customer messages from the Banking77 dataset (CC BY 4.0, [source](suites/banking77-intents/SOURCE.md)), 3 repeats each. The target is a prompt on `google/gemini-3.5-flash-lite` that picks one of ten intents and drafts a reply. The 10 lost/stolen and compromised-card messages are critical. All numbers below come from `./scripts/demo.sh` on 2026-12-07, followed by the two `compare` commands after setting the tolerance.
+
+| What | Result | Command |
+|---|---|---|
+| Baseline main score (intent correct) | 0.900 | `mensura run --suite suites/banking77-intents --target targets/banking77-baseline.yaml` |
+| Baseline cost and time | $0.036 for 150 calls, about 55 s | same |
+| Noise floor, 3 A/A measurements (fresh calls) | ranges +0.000 to +0.000, +0.000 to +0.040, +0.000 to +0.020; all 3 passed | `mensura noise --suite suites/banking77-intents --target targets/banking77-baseline.yaml` (×3) |
+| Recommended tolerance | 0.056, so `gate.yaml` uses 0.06 | printed by `mensura noise` |
+| Baseline vs. itself | ✅ PASS, exit 0 | `mensura compare … --baseline targets/banking77-baseline.yaml --candidate targets/banking77-baseline.yaml` |
+| Planted regression (`regression-demo` prompt) | ❌ BLOCKED, exit 1: all 10 critical cases failed; main score 0.900 → 0.627 (95% range of the change −0.413 to −0.133) | `mensura compare … --candidate targets/banking77-regression-demo.yaml` |
+
+The blocked comparison's PR-comment summary is in [docs/examples/regression-demo-report.md](docs/examples/regression-demo-report.md). Judge agreement: `TBD` (needs human labels, Phase 3).
+
+### What the noise numbers taught us
+One A/A run found no variation at all; the next found some. A single noise measurement can miss rare variation, so Mensura keeps every measurement and recommends a tolerance from the most variable one ([ADR 0016](docs/adr/0016-recommended-tolerance.md)). A simulation (`uv run python scripts/simulate_aa.py`) also showed that the popular BCa bootstrap blocks unchanged versions too often on this kind of data, so Mensura uses the percentile bootstrap ([ADR 0015](docs/adr/0015-percentile-bootstrap.md)).
 
 ## Docs
 | Doc | What it answers |
@@ -48,6 +68,6 @@ Only `mensura version` works today; every other command exits 2 until it is buil
 | [Runbook](docs/runbook.md) | What to do when it breaks |
 
 ## Status
-- **Works:** project skeleton, CLI entry point, fail-closed exit codes, CI for lint, types and tests.
-- **Designed, not built:** everything else. See the phase plan in the [PRD](docs/PRD.md#release-plan).
-- **Measured numbers:** none yet. Noise floor, judge agreement and demo pass/block results are `TBD` until real runs exist.
+- **Works:** suites, the three target kinds, all non-judge scorers, runner (repeats, retries, cache, budget cap), `run`, `compare`, `noise`, the gate and its exit codes, Markdown/HTML/JSON reports, the demo suite.
+- **Not built yet:** LLM judge and `calibrate` (Phase 3), `anonymize` (Phase 4), `serve` and the web UI (Phase 5), the GitHub Action (Phase 6).
+- **Measured numbers:** see Demo results. Judge agreement is `TBD`.

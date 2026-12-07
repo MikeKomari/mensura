@@ -135,7 +135,7 @@ One line per label, keyed by a client-generated `label_id` so a retried save is 
 5. **WARN or BLOCKED** for cost or p95 latency regressions above the set percentage.
 6. Otherwise **PASS**. Warnings (tolerance tighter than the noise floor, no noise record, cost not reported) are listed but do not change the exit code.
 
-**Noise floor.** `mensura noise` runs the baseline twice, the second time with the cache bypassed, and compares them exactly like a normal comparison ([ADR 0012](adr/0012-noise-floor-and-tolerance.md)). It recommends a tolerance of at least 4.3 × the A/A standard error, which keeps the chance of blocking an unchanged version near 5% ([ADR 0016](adr/0016-recommended-tolerance.md)).
+**Noise floor.** `mensura noise` runs the baseline twice, the second time with the cache bypassed, and compares them exactly like a normal comparison ([ADR 0012](adr/0012-noise-floor-and-tolerance.md)). It recommends a tolerance of at least 4.3 × the A/A standard error, which keeps the chance of blocking an unchanged version near 5% ([ADR 0016](adr/0016-recommended-tolerance.md)). Records accumulate under `records/noise/`; the recommendation uses the most variable of all records for the same suite version and target, because one A/A run can see no variation at all. Comparisons warn when fewer than 3 measurements exist.
 
 ## LLM judge
 - **Rubric** (`suites/<name>/rubric.md`): scale 1–5, an anchored example for each score, and an explicit line "length is not quality". Rubric hash is part of every judge result and calibration.
@@ -153,6 +153,8 @@ Runs locally, never calls the network. Detectors: email; Indonesian phone (`+62�
 
 ## Data model
 Local SQLite stores are in [erd.puml](architecture/erd.puml): `index.sqlite` (runs, comparisons, noise measurements, calibrations; rebuilt from files, [ADR 0006](adr/0006-jsonl-results-sqlite-index.md)) and `cache.sqlite` (responses, [ADR 0004](adr/0004-response-cache.md)).
+
+**Cache writes:** the first stored response for a key wins; a fresh (`--no-cache`) run never replaces it, so an unchanged target keeps returning the same results.
 
 **Cache key** = SHA-256 of: cache schema version, target name, target version, target fingerprint (hash of `fingerprint_files` and target config), canonical JSON of input and params, repeat number. The judge cache key adds the judge model and rubric hash.
 
