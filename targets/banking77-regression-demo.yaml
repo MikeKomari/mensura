@@ -1,0 +1,14 @@
+# Deliberately worse candidate: a "shorter" prompt with a bad routing rule.
+# Used to show the gate blocking a regression (README, regression-demo PR).
+name: banking77-router
+version: regression-demo
+kind: python
+python: { callable: "examples.banking77.target:classify" }
+fingerprint_files: [examples/banking77/prompts/regression_demo.txt, examples/banking77/target.py]
+params:
+  model: google/gemini-3.5-flash-lite
+  prompt_file: examples/banking77/prompts/regression_demo.txt
+  temperature: 0
+timeout_s: 60
+retries: 3
+concurrency: 6
