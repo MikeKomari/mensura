@@ -1,0 +1,77 @@
+@startuml erd
+title Mensura - local SQLite stores\nindex.sqlite is rebuilt from run files and records/; cache.sqlite is separate
+skinparam shadowing false
+hide circle
+
+package "index.sqlite (derived, ADR 0006)" {
+entity runs {
+  * run_id : TEXT <<PK>>
+  --
+  suite_name : TEXT
+  suite_hash : TEXT
+  target_name : TEXT
+  target_version : TEXT
+  target_fingerprint : TEXT
+  status : TEXT  -- running, completed, aborted, error
+  started_at : TEXT
+  finished_at : TEXT
+  repeats : INTEGER
+  cost_usd : REAL
+  error_count : INTEGER
+  results_path : TEXT
+}
+entity comparisons {
+  * comparison_id : TEXT <<PK>>
+  --
+  baseline_run_id : TEXT <<FK>>
+  candidate_run_id : TEXT <<FK>>
+  verdict : TEXT  -- PASS, BLOCKED, ERROR
+  verdict_reason : TEXT
+  primary_metric : TEXT
+  mean_diff : REAL
+  ci_low : REAL
+  ci_high : REAL
+  tolerance : REAL
+  created_at : TEXT
+  report_dir : TEXT
+}
+entity noise_measurements {
+  * noise_id : TEXT <<PK>>
+  --
+  run_a_id : TEXT <<FK>>
+  run_b_id : TEXT <<FK>>
+  suite_hash : TEXT
+  target_fingerprint : TEXT
+  mean_diff : REAL
+  ci_low : REAL
+  ci_high : REAL
+  created_at : TEXT
+}
+entity calibrations {
+  * calibration_id : TEXT <<PK>>
+  --
+  suite_hash : TEXT
+  judge_model : TEXT
+  rubric_hash : TEXT
+  label_count : INTEGER
+  agreement : REAL
+  kappa : REAL
+  passed : INTEGER
+  created_at : TEXT
+}
+runs ||--o{ comparisons : baseline / candidate
+runs ||--o{ noise_measurements : run A / run B
+}
+
+package "cache.sqlite (ADR 0004)" {
+entity responses {
+  * cache_key : TEXT <<PK>>  -- sha256 of target version, fingerprint, input, params, repeat
+  --
+  target_name : TEXT
+  output_json : TEXT
+  usage_json : TEXT
+  latency_ms : REAL
+  created_at : TEXT
+}
+}
+@enduml

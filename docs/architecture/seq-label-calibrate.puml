@@ -1,0 +1,26 @@
+@startuml seq-label-calibrate
+title Key flow - human labels and judge calibration
+skinparam shadowing false
+actor Reviewer
+participant "Web UI" as ui
+participant "Serve API" as api
+collections "labels/<suite>/<rubric>.jsonl" as labels
+participant "CLI: calibrate" as cli
+participant "Judge (LLM via Nous Portal)" as judge
+
+Reviewer -> ui : open Labelling page
+ui -> api : GET /api/labelling/queue
+api --> ui : next case: input + output
+Reviewer -> ui : pass/fail or rubric score\n(keyboard shortcut)
+ui -> api : PUT /api/labels/{label_id}
+api -> labels : append line (idempotent by label_id)
+api --> ui : saved
+ui -> api : GET /api/calibration
+api --> ui : agreement, kappa, confusion table
+== later, from the CLI or CI ==
+cli -> labels : read labels (>= 50 required)
+cli -> judge : judge each labelled output
+judge --> cli : scores + reasons
+cli -> cli : agreement %, Cohen's kappa,\nconfusion table
+cli -> cli : write records/calibration/<id>.json\n(judge model, rubric hash, suite hash);\ncommitted so CI can read it
+@enduml

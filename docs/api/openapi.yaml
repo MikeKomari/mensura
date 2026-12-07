@@ -1,0 +1,421 @@
+openapi: 3.0.3
+info:
+  title: Mensura serve API
+  version: 0.1.0
+  description: |
+    Read API for the Mensura web UI, plus one write: human labels.
+    It never runs or edits suites (ADR 0003, ADR 0007).
+    Bound to 127.0.0.1 by default. When bound elsewhere, every request needs
+    HTTP Basic auth with the password from MENSURA_SERVE_PASSWORD.
+servers:
+  - url: http://127.0.0.1:8765
+security:
+  - {}
+  - basicAuth: []
+tags:
+  - name: runs
+  - name: comparisons
+  - name: suites
+  - name: labels
+  - name: noise
+paths:
+  /api/health:
+    get:
+      summary: Liveness check
+      operationId: getHealth
+      responses:
+        "200":
+          description: Server is up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  version: { type: string }
+  /api/runs:
+    get:
+      tags: [runs]
+      summary: List runs, newest first
+      operationId: listRuns
+      parameters:
+        - { name: suite, in: query, schema: { type: string } }
+        - { name: target, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of runs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/RunSummary" } }
+                  next_cursor: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/runs/{run_id}:
+    get:
+      tags: [runs]
+      summary: One run with its manifest
+      operationId: getRun
+      parameters: [ { $ref: "#/components/parameters/RunId" } ]
+      responses:
+        "200":
+          description: Run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/comparisons:
+    get:
+      tags: [comparisons]
+      summary: List comparisons, newest first
+      operationId: listComparisons
+      parameters:
+        - { name: suite, in: query, schema: { type: string } }
+        - { name: verdict, in: query, schema: { $ref: "#/components/schemas/Verdict" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of comparisons
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ComparisonSummary" } }
+                  next_cursor: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/comparisons/{comparison_id}:
+    get:
+      tags: [comparisons]
+      summary: Verdict, primary metric with interval, noise floor, critical failures, cost and latency
+      operationId: getComparison
+      parameters: [ { $ref: "#/components/parameters/ComparisonId" } ]
+      responses:
+        "200":
+          description: Comparison
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comparison" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/comparisons/{comparison_id}/cases:
+    get:
+      tags: [comparisons]
+      summary: Per-case differences, filterable
+      operationId: listComparisonCases
+      parameters:
+        - $ref: "#/components/parameters/ComparisonId"
+        - { name: tag, in: query, schema: { type: string } }
+        - name: change
+          in: query
+          schema: { type: string, enum: [worse, better, unchanged] }
+        - { name: critical, in: query, schema: { type: boolean } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of case rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/CaseDiff" } }
+                  next_cursor: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/comparisons/{comparison_id}/cases/{case_id}:
+    get:
+      tags: [comparisons]
+      summary: One case, baseline and candidate outputs side by side, with scores and judge reasons
+      operationId: getComparisonCase
+      parameters:
+        - $ref: "#/components/parameters/ComparisonId"
+        - { name: case_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Case detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaseDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/suites:
+    get:
+      tags: [suites]
+      summary: List suites (read-only)
+      operationId: listSuites
+      responses:
+        "200":
+          description: Suites
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SuiteSummary" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/suites/{suite_name}:
+    get:
+      tags: [suites]
+      summary: One suite with its cases (read-only)
+      operationId: getSuite
+      parameters: [ { $ref: "#/components/parameters/SuiteName" } ]
+      responses:
+        "200":
+          description: Suite
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Suite" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/labelling/queue:
+    get:
+      tags: [labels]
+      summary: Next items to label for a suite and rubric (unlabelled first)
+      operationId: getLabellingQueue
+      parameters:
+        - { name: suite, in: query, required: true, schema: { type: string } }
+        - { name: rubric, in: query, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Items to label
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/LabellingItem" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/labels/{label_id}:
+    put:
+      tags: [labels]
+      summary: Save a human label. Idempotent; the client generates label_id (UUID).
+      operationId: putLabel
+      parameters:
+        - { name: label_id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LabelInput" }
+      responses:
+        "200": { description: Same label already stored; nothing changed }
+        "201": { description: Label stored }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { description: label_id exists with different content, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/calibration:
+    get:
+      tags: [labels]
+      summary: Judge agreement with human labels so far
+      operationId: getCalibration
+      parameters:
+        - { name: suite, in: query, required: true, schema: { type: string } }
+        - { name: rubric, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Calibration status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Calibration" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/noise:
+    get:
+      tags: [noise]
+      summary: A/A noise measurements over time
+      operationId: listNoise
+      parameters:
+        - { name: suite, in: query, schema: { type: string } }
+        - { name: target, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Noise measurements, oldest first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/NoiseMeasurement" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+components:
+  securitySchemes:
+    basicAuth: { type: http, scheme: basic }
+  parameters:
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    RunId: { name: run_id, in: path, required: true, schema: { type: string } }
+    ComparisonId: { name: comparison_id, in: path, required: true, schema: { type: string } }
+    SuiteName: { name: suite_name, in: path, required: true, schema: { type: string } }
+  responses:
+    BadRequest: { description: Invalid input, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Unauthorized: { description: Password required or wrong, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    NotFound: { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    Verdict: { type: string, enum: [PASS, BLOCKED, ERROR] }
+    RunSummary:
+      type: object
+      required: [run_id, suite_name, suite_hash, target_name, target_version, status, started_at, repeats]
+      properties:
+        run_id: { type: string }
+        suite_name: { type: string }
+        suite_hash: { type: string }
+        target_name: { type: string }
+        target_version: { type: string }
+        status: { type: string, enum: [running, completed, aborted, error] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+        repeats: { type: integer }
+        cost_usd: { type: number, nullable: true, description: "null when the target reports no usage" }
+        error_count: { type: integer }
+        verdict: { allOf: [ { $ref: "#/components/schemas/Verdict" } ], nullable: true, description: "Verdict of the latest comparison where this run was the candidate" }
+    ComparisonSummary:
+      type: object
+      required: [comparison_id, baseline_run_id, candidate_run_id, verdict, verdict_reason, created_at]
+      properties:
+        comparison_id: { type: string }
+        suite_name: { type: string }
+        baseline_run_id: { type: string }
+        candidate_run_id: { type: string }
+        verdict: { $ref: "#/components/schemas/Verdict" }
+        verdict_reason: { type: string }
+        created_at: { type: string, format: date-time }
+    Interval:
+      type: object
+      required: [mean, low, high, confidence]
+      properties:
+        mean: { type: number }
+        low: { type: number }
+        high: { type: number }
+        confidence: { type: number, example: 0.95 }
+    Comparison:
+      allOf:
+        - $ref: "#/components/schemas/ComparisonSummary"
+        - type: object
+          required: [primary_metric, difference, tolerance, critical_failures, judge_status, warnings]
+          properties:
+            primary_metric: { type: string }
+            difference: { $ref: "#/components/schemas/Interval" }
+            tolerance: { type: number }
+            minimum_detectable_change: { type: number, nullable: true }
+            noise_floor: { allOf: [ { $ref: "#/components/schemas/Interval" } ], nullable: true }
+            critical_failures: { type: array, items: { type: string }, description: case ids }
+            cost_change_pct: { type: number, nullable: true }
+            latency_p95_change_pct: { type: number, nullable: true }
+            judge_status:
+              type: string
+              enum: [not_used, calibrated, uncalibrated, stale]
+            warnings: { type: array, items: { type: string } }
+    CaseDiff:
+      type: object
+      required: [case_id, tags, critical, baseline_score, candidate_score, difference]
+      properties:
+        case_id: { type: string }
+        tags: { type: array, items: { type: string } }
+        critical: { type: boolean }
+        baseline_score: { type: number, nullable: true }
+        candidate_score: { type: number, nullable: true }
+        difference: { type: number, nullable: true }
+        candidate_repeats_failed: { type: integer }
+        errored: { type: boolean }
+    RepeatResult:
+      type: object
+      required: [repeat, output, scores]
+      properties:
+        repeat: { type: integer }
+        output: { description: "Target output (any JSON)" }
+        error: { type: string, nullable: true }
+        scores: { type: object, additionalProperties: { type: number } }
+        judge_reason: { type: string, nullable: true }
+        latency_ms: { type: number, nullable: true }
+        cost_usd: { type: number, nullable: true }
+    CaseDetail:
+      allOf:
+        - $ref: "#/components/schemas/CaseDiff"
+        - type: object
+          required: [input, expected, baseline, candidate]
+          properties:
+            input: { description: "Case input (any JSON)" }
+            expected: { description: "Expected output (any JSON)" }
+            baseline: { type: array, items: { $ref: "#/components/schemas/RepeatResult" } }
+            candidate: { type: array, items: { $ref: "#/components/schemas/RepeatResult" } }
+    SuiteSummary:
+      type: object
+      required: [name, version, suite_hash, case_count]
+      properties:
+        name: { type: string }
+        version: { type: string }
+        suite_hash: { type: string }
+        case_count: { type: integer }
+        critical_count: { type: integer }
+    Case:
+      type: object
+      required: [id, input, expected, tags, critical]
+      properties:
+        id: { type: string }
+        input: {}
+        expected: {}
+        tags: { type: array, items: { type: string } }
+        critical: { type: boolean }
+    Suite:
+      allOf:
+        - $ref: "#/components/schemas/SuiteSummary"
+        - type: object
+          required: [cases]
+          properties:
+            cases: { type: array, items: { $ref: "#/components/schemas/Case" } }
+    LabellingItem:
+      type: object
+      required: [case_id, run_id, repeat, input, output]
+      properties:
+        case_id: { type: string }
+        run_id: { type: string }
+        repeat: { type: integer }
+        input: {}
+        output: {}
+        rubric_text: { type: string }
+        already_labelled: { type: boolean }
+    LabelInput:
+      type: object
+      required: [suite, rubric, case_id, run_id, repeat, labeller]
+      properties:
+        suite: { type: string }
+        rubric: { type: string }
+        case_id: { type: string }
+        run_id: { type: string }
+        repeat: { type: integer }
+        labeller: { type: string, description: "Free-text name; no accounts in v1" }
+        verdict: { type: string, enum: [pass, fail], nullable: true }
+        score: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        note: { type: string, maxLength: 1000 }
+      description: Exactly one of verdict or score must be set.
+    Calibration:
+      type: object
+      required: [label_count, minimum_labels, status]
+      properties:
+        label_count: { type: integer }
+        minimum_labels: { type: integer, example: 50 }
+        agreement: { type: number, nullable: true }
+        kappa: { type: number, nullable: true }
+        confusion: { type: object, additionalProperties: { type: object, additionalProperties: { type: integer } }, nullable: true }
+        thresholds: { type: object, properties: { agreement: { type: number }, kappa: { type: number } } }
+        status: { type: string, enum: [not_enough_labels, calibrated, below_threshold, stale] }
+        judge_model: { type: string, nullable: true }
+    NoiseMeasurement:
+      type: object
+      required: [noise_id, suite_name, target_name, created_at, difference]
+      properties:
+        noise_id: { type: string }
+        suite_name: { type: string }
+        target_name: { type: string }
+        created_at: { type: string, format: date-time }
+        difference: { $ref: "#/components/schemas/Interval" }
