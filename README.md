@@ -45,6 +45,26 @@ uv run mensura serve                  # http://127.0.0.1:8765
 ```
 Exit codes: `0` pass, `1` blocked, `2` error. An error never counts as a pass. Reports land in `.mensura/comparisons/<id>/` as `report.md`, `report.html` and `report.json`.
 
+## Use it in GitHub Actions
+```yaml
+# .github/workflows/mensura.yml
+on: { pull_request: { paths: ["prompts/**", "targets/**", "suites/**", "gate.yaml"] } }
+permissions: { contents: read, pull-requests: write }
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: MikeKomari/mensura@<tag>        # this repository uses `./`
+        with:
+          suite: suites/banking77-intents
+          target: targets/banking77-baseline.yaml
+        env:
+          NOUS_API_KEY: ${{ secrets.NOUS_API_KEY }}
+```
+The target file as it is on the base branch is the baseline; the pull request's copy is the candidate. The check fails on BLOCKED or ERROR, the verdict is posted as one pull request comment (updated on each push) and in the job summary, and the full HTML report is uploaded as an artifact. Pull requests from forks get no secrets, so their check ends in ERROR rather than a pass.
+
 ## Demo results
 The demo suite has 50 bank-customer messages from the Banking77 dataset (CC BY 4.0, [source](suites/banking77-intents/SOURCE.md)), 3 repeats each. The target is a prompt on `google/gemini-3.5-flash-lite` that picks one of ten intents and drafts a reply. The 10 lost/stolen and compromised-card messages are critical. All numbers below come from `./scripts/demo.sh` on 2026-12-07, followed by the two `compare` commands after setting the tolerance.
 
