@@ -230,8 +230,11 @@ def test_fresh_run_never_replaces_cached_responses(basic_suite: Path, tmp_path: 
     first = run(basic_suite, python_target("fake_targets:drifting"), state)
     fresh = run(basic_suite, python_target("fake_targets:drifting"), state, use_cache=False)
     again = run(basic_suite, python_target("fake_targets:drifting"), state)
-    outputs = lambda m: sorted(
-        (r.case_id, r.repeat, json.dumps(r.output)) for r in store.read_results(m.run_id)
-    )  # noqa: E731
+
+    def outputs(manifest: Any) -> list[tuple[str, int, str]]:
+        return sorted(
+            (r.case_id, r.repeat, json.dumps(r.output)) for r in store.read_results(manifest.run_id)
+        )
+
     assert outputs(fresh) != outputs(first)
     assert outputs(again) == outputs(first)
