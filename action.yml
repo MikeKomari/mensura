@@ -45,6 +45,17 @@ runs:
       shell: bash
       run: uv sync --locked --quiet --python 3.12 --project "$GITHUB_ACTION_PATH"
 
+    - name: Restore the response cache
+      # Answers are cached by target version, fingerprint, input and repeat (ADR 0004), so an
+      # unchanged baseline is not bought again. Never shared across suites.
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ runner.temp }}/mensura/state/cache.sqlite
+          ${{ runner.temp }}/mensura/state/judge-cache.sqlite
+        key: mensura-${{ inputs.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: mensura-${{ inputs.suite }}-
+
     - name: Run the gate
       id: gate
       shell: bash
