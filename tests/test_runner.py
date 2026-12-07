@@ -238,3 +238,38 @@ def test_fresh_run_never_replaces_cached_responses(basic_suite: Path, tmp_path: 
 
     assert outputs(fresh) != outputs(first)
     assert outputs(again) == outputs(first)
+
+
+def test_transient_judge_error_is_retried(basic_suite: Path, tmp_path: Path) -> None:
+    from mensura.runner import JudgeOutcome
+    from mensura.scorers.base import ScoreResult
+    from mensura.targets.runtime import TargetCallError
+
+    failures: dict[str, int] = {}
+
+    async def flaky_judge(case: Any, output: object) -> JudgeOutcome:
+        if failures.get(case.id, 0) == 0:  # first call per case: HTTP 500
+            failures[case.id] = 1
+            raise TargetCallError("HTTP 500", retryable=True)
+        return JudgeOutcome(ScoreResult(score=1.0, passed=True, detail="ok"), 0.0001, True)
+
+    options = RunOptions(state_dir=tmp_path / "state", backoff_base_s=0.001, repeats=1)
+    manifest = asyncio.run(
+        execute_run(load_suite(basic_suite), python_target(), "fp", options, judge=flaky_judge)
+    )
+    assert manifest.totals.errors == 0
+    assert manifest.totals.judge_spent_usd == pytest.approx(4 * 0.0001)
+
+
+def test_permanent_judge_error_is_an_error_record(basic_suite: Path, tmp_path: Path) -> None:
+    from mensura.runner import JudgeOutcome
+    from mensura.targets.runtime import TargetCallError
+
+    async def broken_judge(case: Any, output: object) -> JudgeOutcome:
+        raise TargetCallError("HTTP 400", retryable=False)
+
+    options = RunOptions(state_dir=tmp_path / "state", backoff_base_s=0.001, repeats=1)
+    manifest = asyncio.run(
+        execute_run(load_suite(basic_suite), python_target(), "fp", options, judge=broken_judge)
+    )
+    assert manifest.totals.errors == 4

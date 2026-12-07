@@ -126,7 +126,9 @@ class Judge:
                 json_mode=True,
             )
         except ProviderError as exc:
-            raise TargetCallError(str(exc), retryable=exc.retryable) from exc
+            raise TargetCallError(
+                str(exc), retryable=exc.retryable, retry_after_s=exc.retry_after_s
+            ) from exc
         if self.cache is not None:
             self.cache.put(
                 key,

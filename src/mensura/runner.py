@@ -235,7 +235,15 @@ async def _run_one(
     judge_cost = 0.0
     if judge is not None:
         try:
-            outcome = await judge(case, response.output)
+            outcome, _ = await _retrying(
+                lambda: judge(case, response.output), target.retries, options, ledger
+            )
+        except BudgetExceeded as exc:
+            return (
+                _error_record(case, repeat, response, cache_hit, f"judge not run: {exc}"),
+                fresh_cost,
+                0.0,
+            )
         except TargetCallError as exc:
             return (
                 _error_record(case, repeat, response, cache_hit, f"judge: {exc}"),
@@ -282,13 +290,23 @@ async def _call_with_retries(
     options: RunOptions,
     ledger: _Ledger,
 ) -> tuple[TargetResponse, int]:
+    return await _retrying(lambda: runtime.call(request), retries, options, ledger)
+
+
+async def _retrying[T](
+    call: Callable[[], Awaitable[T]], retries: int, options: RunOptions, ledger: _Ledger
+) -> tuple[T, int]:
+    """Retry retryable errors (429, 5xx, timeouts) with exponential backoff and jitter.
+
+    The budget is checked before every attempt, so retries can never overspend.
+    """
     attempt = 0
     while True:
         async with ledger.lock:
             ledger.check()
         attempt += 1
         try:
-            return await runtime.call(request), attempt
+            return await call(), attempt
         except TargetCallError as exc:
             if not exc.retryable or attempt > retries:
                 raise
