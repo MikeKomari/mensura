@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mensura · {{ r.suite_name }} · {{ r.verdict }}</title>
+<style>
+  :root { --pass:#1b7f3b; --block:#b42318; --error:#9a6700; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0; --bg:#f6f8fa; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); margin: 0 auto; max-width: 1200px; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .banner { padding: 14px 18px; border-radius: 8px; color: #fff; font-size: 17px; margin-bottom: 16px; }
+  .PASS { background: var(--pass); } .BLOCKED { background: var(--block); } .ERROR { background: var(--error); }
+  .judge { background: #fff8c5; border: 1px solid #d4a72c; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 20px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--bg); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .worse { color: var(--block); font-weight: 600; } .better { color: var(--pass); font-weight: 600; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .filters button, .filters select { padding: 4px 10px; border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; }
+  .filters button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  details summary { cursor: pointer; }
+  pre { background: var(--bg); padding: 8px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; margin: 4px 0; font-size: 13px; }
+  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .chip { display: inline-block; padding: 0 6px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; margin-right: 4px; }
+  .crit { background: #ffebe9; border-color: #ff8182; }
+</style>
+</head>
+<body>
+<h1>Mensura · {{ r.suite_name }}</h1>
+<div class="banner {{ r.verdict }}" role="status">{{ first_line | replace("**", "") }}</div>
+{% if r.judge_line %}<div class="judge">{{ r.judge_line }}</div>{% endif %}
+
+{% set blocking = r.reasons | selectattr("severity", "in", ["error", "block"]) | list %}
+{% if blocking %}
+<h2>Why</h2>
+<ul>{% for x in blocking %}<li>{{ x.message }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Summary</h2>
+<table>
+  <tr><th></th><th>Baseline</th><th>Candidate</th></tr>
+  <tr><td>Version</td><td>{{ r.baseline.target_name }}@{{ r.baseline.target_version }}</td><td>{{ r.candidate.target_name }}@{{ r.candidate.target_version }}</td></tr>
+  <tr><td>Main score ({{ r.primary_metric }}, mean)</td><td class="num">{{ r.baseline.mean_score | fmt }}</td><td class="num">{{ r.candidate.mean_score | fmt }}</td></tr>
+  <tr><td>Repeats passing</td><td class="num">{{ r.baseline.pass_rate | fmt(".0%") }}</td><td class="num">{{ r.candidate.pass_rate | fmt(".0%") }}</td></tr>
+  <tr><td>Cost per call</td><td class="num">{{ r.baseline.mean_cost_per_call_usd | usd }}</td><td class="num">{{ r.candidate.mean_cost_per_call_usd | usd }} ({{ r.cost_change_pct | pct }})</td></tr>
+  <tr><td>95th-percentile latency</td><td class="num">{{ r.baseline.latency_p95_ms | fmt(".0f", " ms") }}</td><td class="num">{{ r.candidate.latency_p95_ms | fmt(".0f", " ms") }} ({{ r.latency_p95_change_pct | pct }})</td></tr>
+  <tr><td>Errors</td><td class="num">{{ r.baseline.errors }}</td><td class="num">{{ r.candidate.errors }}</td></tr>
+  <tr><td>Models</td><td>{{ r.baseline.models | join(", ") }}</td><td>{{ r.candidate.models | join(", ") }}</td></tr>
+</table>
+{% if r.difference %}
+<p><strong>Change in main score:</strong> {{ "%+.3f" | format(r.difference.mean) }} (95% range {{ "%+.3f" | format(r.difference.low) }} to {{ "%+.3f" | format(r.difference.high) }}).
+Blocks if the range reaches below {{ "%+.3f" | format(-r.tolerance) }}.
+Smallest change this suite can detect: {{ r.minimum_detectable_change | fmt }}. <span class="muted">Method: {{ r.bootstrap_method }}, {{ r.gate.bootstrap_resamples }} resamples, seed {{ r.gate.seed }}.</span></p>
+{% endif %}
+<p><strong>Noise floor:</strong>
+{% if r.noise_floor %}{{ "%+.3f" | format(r.noise_floor.difference.low) }} to {{ "%+.3f" | format(r.noise_floor.difference.high) }} (A/A, {{ r.noise_floor.created_at[:10] }}){% else %}not measured yet{% endif %}.
+<strong>Critical cases:</strong> {% if r.critical_failures %}failed: {{ r.critical_failures | join(", ") }}{% else %}all passed{% endif %}.</p>
+{% if r.warnings %}<h2>Warnings</h2><ul>{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+
+<h2>Cases</h2>
+<div class="filters" role="group" aria-label="Filter cases">
+  <button data-f="all" aria-pressed="true">All ({{ r.cases | length }})</button>
+  <button data-f="worse" aria-pressed="false">Got worse</button>
+  <button data-f="better" aria-pressed="false">Got better</button>
+  <button data-f="critical" aria-pressed="false">Critical</button>
+  <button data-f="failed" aria-pressed="false">Candidate failed</button>
+  <label>Tag <select id="tag"><option value="">any</option>{% for t in tags %}<option>{{ t }}</option>{% endfor %}</select></label>
+</div>
+<table id="cases">
+  <thead><tr><th>Case</th><th>Tags</th><th class="num">Baseline</th><th class="num">Candidate</th><th class="num">Change</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for c in r.cases %}
+  <tr data-change="{{ c.change }}" data-critical="{{ c.critical | lower }}" data-failed="{{ (c.candidate_failed_repeats > 0) | lower }}" data-tags="{{ c.tags | join(' ') }}">
+    <td><code>{{ c.case_id }}</code>{% if c.critical %} <span class="chip crit">critical{% if c.critical_failed %}, failed{% endif %}</span>{% endif %}</td>
+    <td>{% for t in c.tags %}<span class="chip">{{ t }}</span>{% endfor %}</td>
+    <td class="num">{{ c.baseline_score | fmt(".2f") }}</td>
+    <td class="num">{{ c.candidate_score | fmt(".2f") }}</td>
+    <td class="num {{ c.change }}">{% if c.difference is not none %}{{ "%+.2f" | format(c.difference) }}{% else %}error{% endif %}</td>
+    <td><details><summary>open</summary>
+      <p class="muted">Input</p><pre>{{ c.input | tojson_pretty }}</pre>
+      <p class="muted">Expected</p><pre>{{ c.expected | tojson_pretty }}</pre>
+      <div class="side">
+      {% for label, views in [("Baseline", c.baseline), ("Candidate", c.candidate)] %}
+        <div><strong>{{ label }}</strong>
+        {% for v in views %}
+          <p class="muted">Repeat {{ v.repeat }}: {% if v.error %}error: {{ v.error }}{% else %}score {{ v.metric | fmt(".2f") }}, {{ "pass" if v.passed else "fail" }}{% if v.cache_hit %}, cached{% endif %}{% endif %}</p>
+          <pre>{{ v.output | tojson_pretty }}</pre>
+          {% for name, s in v.scores.items() %}{% if not s.passed %}<p class="muted">{{ name }}: {{ s.detail }}</p>{% endif %}{% endfor %}
+          {% if v.scores.judge %}<p class="muted">Judge: {{ v.scores.judge.detail }}</p>{% endif %}
+        {% endfor %}
+        </div>
+      {% endfor %}
+      </div>
+    </details></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted">Baseline run {{ r.baseline.run_id }} · candidate run {{ r.candidate.run_id }} · comparison {{ r.comparison_id }} · Mensura {{ r.mensura_version }} · {{ r.created_at }}</p>
+<script>
+  const rows = [...document.querySelectorAll("#cases tbody tr")];
+  let mode = "all";
+  function apply() {
+    const tag = document.getElementById("tag").value;
+    for (const row of rows) {
+      const okMode = mode === "all" || (mode === "critical" ? row.dataset.critical === "true" : mode === "failed" ? row.dataset.failed === "true" : row.dataset.change === mode);
+      const okTag = !tag || row.dataset.tags.split(" ").includes(tag);
+      row.hidden = !(okMode && okTag);
+    }
+  }
+  for (const b of document.querySelectorAll(".filters button")) {
+    b.addEventListener("click", () => {
+      mode = b.dataset.f;
+      for (const x of document.querySelectorAll(".filters button")) x.setAttribute("aria-pressed", String(x === b));
+      apply();
+    });
+  }
+  document.getElementById("tag").addEventListener("change", apply);
+</script>
+</body>
+</html>
