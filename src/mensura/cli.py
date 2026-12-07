@@ -477,10 +477,39 @@ def calibrate(
 
 
 @app.command()
-def anonymize() -> None:
-    """Replace personal data with consistent placeholders."""
-    _err("mensura anonymize: not built yet (exit 2).")
-    raise typer.Exit(code=ExitCode.ERROR)
+@fail_closed
+def anonymize(
+    source: Annotated[
+        Path, typer.Argument(help="Input file: JSONL (values walked) or plain text.")
+    ],
+    out: Annotated[Path, typer.Option("--out", help="Where to write the anonymized copy.")],
+    mapping_file: Annotated[
+        Path,
+        typer.Option("--mapping", help="Placeholder mapping (contains real data; keep local)."),
+    ] = Path(".mensura/anonymize/mapping.json"),
+    review_dir: Annotated[
+        Path,
+        typer.Option("--review-dir", help="Where the review report goes (contains real data)."),
+    ] = Path(".mensura/anonymize"),
+) -> None:
+    """Replace personal data with stable placeholders. Exit 0 clean, 1 needs review, 2 error."""
+    from mensura.anonymize import Mapping, anonymize_file, review_markdown
+
+    mapping = Mapping(mapping_file)
+    review = anonymize_file(source, out, mapping)
+    review_dir.mkdir(parents=True, exist_ok=True)
+    report = review_dir / f"review-{_now().replace(':', '')}-{source.stem}.md"
+    report.write_text(review_markdown(review, source, out), encoding="utf-8")
+    counts = ", ".join(f"{k} {v}" for k, v in review.counts().items()) or "nothing found"
+    typer.echo(f"anonymized {review.lines} line(s) into {out}: {counts}")
+    _err(f"review: {report}")
+    _err(f"mapping: {mapping_file}")
+    _err(
+        "reminder: the mapping and the review contain real personal data; never commit or share them."
+    )
+    if review.leftovers:
+        _err(f"{len(review.leftovers)} item(s) need a person to check (see the review). Exit 1.")
+        raise typer.Exit(code=ExitCode.BLOCKED)
 
 
 @app.command()
