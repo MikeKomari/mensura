@@ -149,10 +149,13 @@ def test_critical_failure_blocks_exit_1(project: Path) -> None:
         ["run", "--suite", "suites/basic", "--target", "targets/broken.yaml", "--budget-usd", "0"],
         ["calibrate"],
         ["anonymize"],
-        ["serve"],
+        ["serve", "--host", "0.0.0.0"],  # public bind without MENSURA_SERVE_PASSWORD
     ],
 )
-def test_errors_exit_2_never_0(project: Path, args: list[str]) -> None:
+def test_errors_exit_2_never_0(
+    project: Path, args: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MENSURA_SERVE_PASSWORD", raising=False)
     result = invoke(*args)
     assert result.exit_code == 2, result.output
 

@@ -513,7 +513,56 @@ def anonymize(
 
 
 @app.command()
-def serve() -> None:
-    """Serve the web UI and its read API."""
-    _err("mensura serve: not built yet (exit 2).")
-    raise typer.Exit(code=ExitCode.ERROR)
+@fail_closed
+def serve(
+    host: Annotated[
+        str,
+        typer.Option(
+            "--host", help="Address to bind. Anything but loopback needs MENSURA_SERVE_PASSWORD."
+        ),
+    ] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port")] = 8765,
+    state_dir: StateOpt = Path(".mensura"),
+    records: RecordsOpt = Path("records"),
+    suites_dir: Annotated[Path, typer.Option("--suites-dir")] = Path("suites"),
+    labels_dir: Annotated[Path, typer.Option("--labels-dir")] = Path("labels"),
+    gate_file: GateOpt = Path("gate.yaml"),
+    static_dir: Annotated[
+        Path | None, typer.Option("--static-dir", help="Built UI (default: ui/out).")
+    ] = None,
+) -> None:
+    """Serve the web UI and its read API (writes only human labels)."""
+    import uvicorn
+
+    from mensura.serve.app import Settings, create_app
+
+    loopback = host in ("127.0.0.1", "localhost", "::1")
+    password = os.environ.get("MENSURA_SERVE_PASSWORD") or None
+    if not loopback and password is None:
+        _err(
+            f"error: binding to {host} exposes your runs and labels; set MENSURA_SERVE_PASSWORD first."
+        )
+        raise typer.Exit(code=ExitCode.ERROR)
+    allowed = ["127.0.0.1", "localhost", "::1"]
+    if not loopback:
+        allowed.append("*" if host in ("0.0.0.0", "::") else host)  # the password protects it
+    static = static_dir or (Path("ui/out") if Path("ui/out/index.html").is_file() else None)
+    settings = Settings(
+        state_dir=state_dir,
+        records=records,
+        suites_dir=suites_dir,
+        labels_dir=labels_dir,
+        gate_file=gate_file,
+        static_dir=static,
+        password=password,
+        allowed_hosts=allowed,
+    )
+    _err(
+        f"mensura serve: http://{'127.0.0.1' if loopback else host}:{port}"
+        + (" (password required)" if password else "")
+    )
+    if static is None:
+        _err(
+            "note: web UI not built; only the API is served. Build it with `npm ci && npm run build` in ui/."
+        )
+    uvicorn.run(create_app(settings), host=host, port=port, log_level="warning")
