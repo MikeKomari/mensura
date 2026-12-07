@@ -19,3 +19,6 @@ We chose **the Nous Portal, through one OpenAI-compatible provider class**, over
 - Good: one key, one client, any family for target or judge; exact cost per call.
 - Bad: one gateway is a single point of failure for both target and judge.
 - Accepted risk: accepting dependence on one gateway because an outage only makes runs ERROR (fail closed), never a wrong PASS; the provider interface keeps a direct client possible later.
+
+## Amendment (2026-12-07)
+The owner switched the demo target to `deepseek/deepseek-v4.1-flash`. Two reasons: it lists about 3× cheaper input and 5× cheaper output than `google/gemini-3.5-flash-lite` on the Portal, and the demo account ran out of credits mid-demo. The undated id is used because the Portal lists the dated snapshot (`deepseek/deepseek-v4.1-flash-1017`) without `temperature` support, and the target sends `temperature: 0`. Accepting that an undated id may change underneath us, because every run records the model the response reports, and noise measured on one model is never reused for another. The judge stays `openai/gpt-5.4-mini`, a different family from the target. Earlier demo numbers were measured on Gemini and are kept as history, labelled as such.

@@ -66,7 +66,11 @@ jobs:
 The target file as it is on the base branch is the baseline; the pull request's copy is the candidate. The check fails on BLOCKED or ERROR, the verdict is posted as one pull request comment (updated on each push) and in the job summary, and the full HTML report is uploaded as an artifact. Pull requests from forks get no secrets, so their check ends in ERROR rather than a pass.
 
 ## Demo results
-The demo suite has 50 bank-customer messages from the Banking77 dataset (CC BY 4.0, [source](suites/banking77-intents/SOURCE.md)), 3 repeats each. The target is a prompt on `google/gemini-3.5-flash-lite` that picks one of ten intents and drafts a reply. The 10 lost/stolen and compromised-card messages are critical. All numbers below come from `./scripts/demo.sh` on 2026-12-07, followed by the two `compare` commands after setting the tolerance.
+The demo suite has 50 bank-customer messages from the Banking77 dataset (CC BY 4.0, [source](suites/banking77-intents/SOURCE.md)), 3 repeats each. The target is a prompt that picks one of ten intents and drafts a reply. The 10 lost/stolen and compromised-card messages are critical.
+
+> **Model change.** The demo target now uses `deepseek/deepseek-v4.1-flash` ([ADR 0014 amendment](docs/adr/0014-nous-portal-llm-provider.md)). Every number below was measured on the previous model, `google/gemini-3.5-flash-lite`, and is kept as history. DeepSeek numbers (baseline score, noise floor, recommended tolerance, both demo verdicts) are `TBD`: the Nous Portal account ran out of credits before they could be measured. Until the noise is re-measured, comparisons warn that the noise floor is not measured; Gemini's noise is deliberately not reused.
+
+All numbers below come from `./scripts/demo.sh` on 2026-12-07 (on Gemini), followed by the two `compare` commands after setting the tolerance.
 
 | What | Result | Command |
 |---|---|---|

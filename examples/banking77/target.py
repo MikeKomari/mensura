@@ -1,7 +1,7 @@
 """Demo target: route a bank customer's message to an intent and draft a first reply.
 
 A Python-callable target (see docs/TSD.md "Target contract"). Params:
-  model        Nous Portal model id, e.g. google/gemini-3.5-flash-lite
+  model        Nous Portal model id, e.g. deepseek/deepseek-v4.1-flash
   prompt_file  path to the system prompt, relative to the working directory
   temperature  sampling temperature (default 0)
 """

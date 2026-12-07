@@ -69,7 +69,7 @@ name: demo-extractor
 version: prompt-v3            # label you control; part of the cache key
 fingerprint_files: [examples/demo/prompt_v3.txt]   # hashed into the cache key
 kind: python                  # http | python | shell
-python: { callable: "examples.demo.target:extract", params: { model: "google/gemini-3.5-flash-lite" } }
+python: { callable: "examples.demo.target:extract", params: { model: "deepseek/deepseek-v4.1-flash" } }
 # kind: http
 # http: { method: POST, url: "http://127.0.0.1:8000/extract",
 #         request: { body: { document: "$.input.text" } },

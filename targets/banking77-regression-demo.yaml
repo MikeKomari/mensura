@@ -6,7 +6,7 @@ kind: python
 python: { callable: "examples.banking77.target:classify" }
 fingerprint_files: [examples/banking77/prompts/regression_demo.txt, examples/banking77/target.py]
 params:
-  model: google/gemini-3.5-flash-lite
+  model: deepseek/deepseek-v4.1-flash
   prompt_file: examples/banking77/prompts/regression_demo.txt
   temperature: 0
 timeout_s: 60
