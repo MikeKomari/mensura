@@ -93,3 +93,10 @@ v1 is distributed through git tags only; there is no PyPI package.
 - **Fix:** add the permission; re-run. The verdict is unaffected.
 - **Roll back if the fix fails:** read `report.md` from the workflow artifacts.
 - **Escalate to:** repository admin (permissions).
+
+## Anonymizer asks for review (exit 1)
+- **Symptom:** `mensura anonymize` prints "item(s) need a person to check" and exits 1.
+- **Check:** open the review report it names under `.mensura/anonymize/`; the "Check these by hand" list shows each long digit run, large number or stray `@` left in the output.
+- **Fix:** if an item is personal data, replace it by hand in the output (or add a detector and a synthetic test case); if not (order numbers, reference codes), the output is fine to use. Also skim the output for names with no title, which are never detected.
+- **Roll back if the fix fails:** do not commit the output; delete it.
+- **Escalate to:** the data owner of the source file.

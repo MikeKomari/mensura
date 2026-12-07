@@ -26,6 +26,8 @@ What can break, what users see, and what happens next. Mensura is a local tool a
 | GitHub Action | PR comment fails to post | Step log | Check still passes or fails on Mensura's exit code; no comment | None | [PR comment missing](runbook.md#pr-comment-missing) |
 | Mensura release | Bad release (bug in a new version) | Failing CI in consumer repos | Wrong verdicts or crashes | None | [Roll back](runbook.md#roll-back) |
 | Anonymizer | Misses a piece of personal data | Recall test on synthetic set; human review report | Personal data could reach a suite or an API | None | Review the report before using the output; add a detector and a synthetic test case |
+| Anonymizer | Name with no title or sign-off (e.g. a sentence starting with the name) | Not detected; review report reminds the reviewer | Name reaches the suite if the reviewer misses it | None in v1 (no NER) | Read the output before committing; plug an NER detector into `detect(extra=...)` |
+| Anonymizer | Mapping or review file committed | `.gitignore` covers `.mensura/`; CLI reminder | Real personal data in the repository | None | Remove from history, rotate any exposed identifiers, tell the data owner |
 | Memory | Very large suite or outputs | Process killed (OOM) | ERROR (non-zero exit) | None | Lower `concurrency`; split the suite |
 
 Detection gaps (none yet): stale cache from an unchanged version label; no alerting, by design, for a local tool.

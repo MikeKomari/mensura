@@ -67,6 +67,23 @@ The suite also asks a judge (`openai/gpt-5.4-mini`, a different model family fro
 
 What this shows: the planted regression breaks the intent label, not the wording of the reply, so the judge barely notices it and the exact intent check catches it. A judge complements exact checks; it does not replace them. Once the judge is calibrated it joins the main score, so the noise floor must be measured again.
 
+### Anonymizer recall
+Measured on 300 synthetic, seeded messages in Indonesian and English (`uv run python scripts/pii_recall.py`; set made by `scripts/make_pii_synthetic.py`):
+
+| Type | Found | Recall |
+|---|---|---|
+| Email | 60/60 | 100% |
+| Phone (mobile and landline, several formats) | 90/90 | 100% |
+| NIK | 60/60 | 100% |
+| NPWP | 30/30 | 100% |
+| Bank account (after *rek*, *account* …) | 90/90 | 100% |
+| Payment card | 30/30 | 100% |
+| Name after a title or *a/n* | 90/90 | 100% |
+| Name after a sign-off (*Thanks,*) | 30/30 | 100% |
+| Name with no title | 0/30 | 0% (known gap: needs NER, not in v1) |
+
+Amounts, dates and promo codes kept unchanged: 390/390. Read these numbers with care: the same person wrote the detectors and the synthetic set, so they show the detectors do what they were designed to do, not how they perform on real customer text. Recall on real data is `TBD`. Always read the review report before using the output.
+
 ### What the noise numbers taught us
 One A/A run found no variation at all; the next found some. A single noise measurement can miss rare variation, so Mensura keeps every measurement and recommends a tolerance from the most variable one ([ADR 0016](docs/adr/0016-recommended-tolerance.md)). A simulation (`uv run python scripts/simulate_aa.py`) also showed that the popular BCa bootstrap blocks unchanged versions too often on this kind of data, so Mensura uses the percentile bootstrap ([ADR 0015](docs/adr/0015-percentile-bootstrap.md)).
 
@@ -82,5 +99,6 @@ One A/A run found no variation at all; the next found some. A single noise measu
 
 ## Status
 - **Works:** suites, the three target kinds, all scorers, the LLM judge (rubric, cache, retries, pairwise order-swap), `calibrate` (agreement, Cohen's kappa, confusion table), runner (repeats, retries, cache, budget cap), `run`, `compare`, `noise`, the gate and its exit codes, Markdown/HTML/JSON reports, the demo suite.
-- **Not built yet:** `anonymize` (Phase 4), `serve` and the web UI (Phase 5), the GitHub Action (Phase 6). Pairwise judging is built and tested but not wired into the gate (v1 gates on pointwise scores only).
+- **Also works:** `anonymize` (emails, Indonesian phones, NIK, NPWP, bank accounts, cards, titled names; stable placeholders; review report).
+- **Not built yet:** `serve` and the web UI (Phase 5), the GitHub Action (Phase 6). Pairwise judging is built and tested but not wired into the gate (v1 gates on pointwise scores only).
 - **Measured numbers:** see Demo results. Judge agreement is `TBD`.
