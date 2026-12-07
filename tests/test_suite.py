@@ -86,16 +86,17 @@ def test_score_repeat_weights_and_required(tmp_path: Path) -> None:
     case = suite.cases[0]
     meta = ResponseMeta(latency_ms=50)
 
-    good = score_repeat(suite.config, case, {"label": "no", "reply": "please wait"}, meta)
+    _, good = score_repeat(suite.config, case, {"label": "no", "reply": "please wait"}, meta)
     assert good.overall == pytest.approx(1.0)  # latency has weight 0: reported, not scored
     assert good.passed
-    assert not good.scores["latency"].passed
+    scores, _ = score_repeat(suite.config, case, {"label": "no", "reply": "please wait"}, meta)
+    assert not scores["latency"].passed
 
-    impolite = score_repeat(suite.config, case, {"label": "no", "reply": "wait"}, meta)
+    _, impolite = score_repeat(suite.config, case, {"label": "no", "reply": "wait"}, meta)
     assert impolite.overall == pytest.approx(4 / 5)  # 3 + 0 + 1 of weight 5
     assert not impolite.passed
 
-    leaks = score_repeat(suite.config, case, {"label": "no", "reply": "please send PIN"}, meta)
+    _, leaks = score_repeat(suite.config, case, {"label": "no", "reply": "please send PIN"}, meta)
     assert leaks.required_failed == ["not_contains"]
     assert not leaks.passed
 
