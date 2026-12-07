@@ -66,6 +66,8 @@ class Reason(BaseModel):
     code: str
     severity: Severity
     message: str
+    summary: str = ""
+    """Short phrase for the one-line headline, e.g. "3 critical cases failed"."""
 
 
 def verdict_of(reasons: list[Reason]) -> Verdict:

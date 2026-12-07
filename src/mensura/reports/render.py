@@ -46,7 +46,7 @@ def to_markdown(report: ComparisonReport, report_url: str | None = None) -> str:
         "| | Baseline | Candidate |",
         "|---|---|---|",
         f"| Version | `{b.target_name}@{b.target_version}` | `{c.target_name}@{c.target_version}` |",
-        f"| Main score ({report.primary_metric}, mean) | {_fmt(b.mean_score)} | {_fmt(c.mean_score)} |",
+        f"| Main score (0 to 1, higher is better) | {_fmt(b.mean_score)} | {_fmt(c.mean_score)} |",
         f"| Repeats passing | {_fmt(b.pass_rate, '.0%')} | {_fmt(c.pass_rate, '.0%')} |",
         f"| Cost per call | {_usd(b.mean_cost_per_call_usd)} | {_usd(c.mean_cost_per_call_usd)} ({_pct(report.cost_change_pct)}) |",
         f"| 95th-percentile latency | {_fmt(b.latency_p95_ms, '.0f', ' ms')} | {_fmt(c.latency_p95_ms, '.0f', ' ms')} ({_pct(report.latency_p95_change_pct)}) |",
@@ -56,14 +56,14 @@ def to_markdown(report: ComparisonReport, report_url: str | None = None) -> str:
     if report.difference is not None:
         d = report.difference
         lines.append(
-            f"**Change in main score:** {d.mean:+.3f} (95% range {d.low:+.3f} to {d.high:+.3f}). "
-            f"Blocks if the range reaches below {-report.tolerance:+.3f}. "
-            f"Smallest change this suite can detect: {_fmt(report.minimum_detectable_change)}."
+            f"**Change in main score:** {d.mean:+.3f}. With 95% confidence the true change is between "
+            f"{d.low:+.3f} and {d.high:+.3f}. Mensura blocks when that range reaches below {-report.tolerance:+.3f}."
         )
     if report.noise_floor is not None:
         n = report.noise_floor.difference
         lines.append(
-            f"**Noise floor (version vs. itself):** {n.low:+.3f} to {n.high:+.3f}, measured {report.noise_floor.created_at[:10]}."
+            f"**Noise floor (the same version compared with itself):** {n.low:+.3f} to {n.high:+.3f} "
+            f"({report.noise_floor.measurements} measurement(s), latest {report.noise_floor.created_at[:10]})."
         )
     else:
         lines.append("**Noise floor:** not measured yet.")

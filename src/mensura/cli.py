@@ -322,14 +322,23 @@ def noise(
         f"noise floor: mean {d.mean:+.4f}, 95% range {d.low:+.4f} to {d.high:+.4f}; "
         f"smallest detectable change {record.minimum_detectable_change:.4f}"
     )
-    typer.echo(f"recommended tolerance (ADR 0016): at least {record.recommended_tolerance:.3f}")
-    if policy.tolerance < record.recommended_tolerance:
-        rate = false_block_rate(policy.tolerance, record.standard_error, policy.confidence)
+    pooled = find_noise_floor(
+        records, loaded.name, loaded.suite_hash, record.target_name, record.target_fingerprint
+    )
+    assert pooled is not None
+    typer.echo(
+        f"recommended tolerance (ADR 0016): at least {pooled.recommended_tolerance:.3f} "
+        f"(most conservative of {pooled.measurements} A/A measurement(s))"
+    )
+    if policy.tolerance < pooled.recommended_tolerance:
+        rate = false_block_rate(policy.tolerance, pooled.standard_error, policy.confidence)
         _err(
             f"warning: gate.yaml tolerance {policy.tolerance} is below the recommendation; an unchanged "
             f"version would be blocked about {rate:.0%} of the time or more."
         )
     _err(f"record: {path} (commit it)")
+    if pooled.measurements < 3:
+        _err("note: measure at least 3 times; a single A/A run can miss rare variation.")
     _index(state_dir, records)
 
 

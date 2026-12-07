@@ -15,7 +15,7 @@ from mensura.providers.base import model_family
 from mensura.runs import Manifest, RepeatRecord, time_id
 from mensura.scorers.base import ScoreResult
 from mensura.scoring import JUDGE, combine, has_trusted_metric, metric_value
-from mensura.stats import Interval, PairedResult, false_block_rate, paired_bootstrap
+from mensura.stats import MDE_FACTOR, Interval, PairedResult, false_block_rate, paired_bootstrap
 from mensura.suite import Suite
 
 JudgeState = Literal["not_used", "calibrated", "uncalibrated", "stale"]
@@ -46,6 +46,7 @@ class NoiseFloor(BaseModel):
     standard_error: float
     recommended_tolerance: float
     exact_baseline: bool
+    measurements: int = 1
     """True when measured on the same target fingerprint as this baseline."""
 
 
@@ -340,6 +341,7 @@ def compare(
                 code="critical_failed",
                 severity="block",
                 message=f"{len(critical_failures)} critical case(s) failed: {', '.join(critical_failures)}. A critical case blocks on its own, whatever the average says.",
+                summary=f"{len(critical_failures)} critical case{'s' if len(critical_failures) != 1 else ''} failed",
             )
         )
 
@@ -351,13 +353,18 @@ def compare(
                 Reason(
                     code="worse_than_tolerance",
                     severity="block",
-                    message=f"The candidate may be worse by up to {-iv.low:.3f} on {suite.config.primary_metric} (95% range {iv.low:+.3f} to {iv.high:+.3f}), more than the allowed {gate.tolerance:.3f}.",
+                    message=f"The main score may have dropped by as much as {-iv.low:.3f} (95% range {iv.low:+.3f} to {iv.high:+.3f}); the most it may drop is {gate.tolerance:.3f}.",
+                    summary=f"the main score may have dropped by up to {-iv.low:.2f} (allowed: {gate.tolerance:.2f})",
                 )
             )
-        if paired.minimum_detectable_change > gate.tolerance:
-            warnings.append(
-                f"This suite can only reliably detect changes larger than {paired.minimum_detectable_change:.3f}, which is more than the tolerance ({gate.tolerance:.3f}). Add cases or repeats to detect smaller regressions."
-            )
+        # Sensitivity comes from the noise (A/A) spread, not this comparison's spread, which
+        # is inflated by any real change.
+        if noise is not None and noise.standard_error > 0:
+            mde = MDE_FACTOR * noise.standard_error
+            if mde > gate.tolerance:
+                warnings.append(
+                    f"This suite can only reliably detect drops larger than {mde:.3f}, more than the tolerance ({gate.tolerance:.3f}). Add cases or repeats to detect smaller regressions."
+                )
 
     # 5. Cost and latency.
     cost_change = _pct_change(base_side.mean_cost_per_call_usd, cand_side.mean_cost_per_call_usd)
@@ -371,18 +378,36 @@ def compare(
             f"Cost per call rose by {cost_change:.0f}% (limit {gate.cost_regression.max_pct:.0f}%)."
         )
         if sev == "block":
-            reasons.append(Reason(code="cost_regression", severity="block", message=msg))
+            reasons.append(
+                Reason(
+                    code="cost_regression",
+                    severity="block",
+                    message=msg,
+                    summary=f"cost per call rose {cost_change:.0f}%",
+                )
+            )
         else:
             warnings.append(msg)
     latency_change = _pct_change(base_side.latency_p95_ms, cand_side.latency_p95_ms)
     if latency_change is not None and latency_change > gate.latency_p95_regression.max_pct:
         msg = f"95th-percentile latency rose by {latency_change:.0f}% (limit {gate.latency_p95_regression.max_pct:.0f}%)."
         if gate.latency_p95_regression.action == "block":
-            reasons.append(Reason(code="latency_regression", severity="block", message=msg))
+            reasons.append(
+                Reason(
+                    code="latency_regression",
+                    severity="block",
+                    message=msg,
+                    summary=f"slow responses got {latency_change:.0f}% slower",
+                )
+            )
         else:
             warnings.append(msg)
 
     # 6. Noise floor (ADR 0012) and judge family.
+    if noise is not None and noise.measurements < 3:
+        warnings.append(
+            f"The noise floor rests on {noise.measurements} A/A measurement(s); one run can miss rare variation. Run `mensura noise` until there are at least 3."
+        )
     if noise is None:
         warnings.append(
             "The noise floor has not been measured for this suite and target. Run `mensura noise` and commit the record."
@@ -422,7 +447,11 @@ def compare(
         tolerance=gate.tolerance,
         difference=paired.interval if paired else None,
         standard_error=paired.standard_error if paired else None,
-        minimum_detectable_change=paired.minimum_detectable_change if paired else None,
+        minimum_detectable_change=(
+            MDE_FACTOR * noise.standard_error
+            if noise is not None and noise.standard_error > 0
+            else (paired.minimum_detectable_change if paired else None)
+        ),
         bootstrap_method=paired.method if paired else None,
         noise_floor=noise,
         critical_failures=critical_failures,
@@ -446,17 +475,18 @@ def headline(
         return f"ERROR: Mensura could not reach a trustworthy verdict. {first.message}"
     if verdict == "BLOCKED":
         blocks = [r for r in reasons if r.severity == "block"]
-        return "BLOCKED: " + " ".join(r.message for r in blocks)
+        parts = [r.summary or r.message for r in blocks]
+        joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + ", and " + parts[-1]
+        return f"BLOCKED: {joined[0].upper() + joined[1:]}."
+
     if paired is None:
         return "PASS"
     iv = paired.interval
     if iv.low > 0:
-        return (
-            f"PASS: the candidate is better (by {iv.low:+.3f} to {iv.high:+.3f} on the main score)."
-        )
+        return f"PASS: The candidate is better (main score {iv.low:+.3f} to {iv.high:+.3f})."
     return (
-        f"PASS: no regression beyond the tolerance. The change is between {iv.low:+.3f} and "
-        f"{iv.high:+.3f} (allowed: down to {-gate.tolerance:+.3f})."
+        f"PASS: No drop beyond the tolerance (main score changed by {iv.low:+.3f} to {iv.high:+.3f}; "
+        f"the most it may drop is {gate.tolerance:.3f})."
     )
 
 

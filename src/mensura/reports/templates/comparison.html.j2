@@ -42,7 +42,7 @@
 <table>
   <tr><th></th><th>Baseline</th><th>Candidate</th></tr>
   <tr><td>Version</td><td>{{ r.baseline.target_name }}@{{ r.baseline.target_version }}</td><td>{{ r.candidate.target_name }}@{{ r.candidate.target_version }}</td></tr>
-  <tr><td>Main score ({{ r.primary_metric }}, mean)</td><td class="num">{{ r.baseline.mean_score | fmt }}</td><td class="num">{{ r.candidate.mean_score | fmt }}</td></tr>
+  <tr><td>Main score (0 to 1, higher is better)</td><td class="num">{{ r.baseline.mean_score | fmt }}</td><td class="num">{{ r.candidate.mean_score | fmt }}</td></tr>
   <tr><td>Repeats passing</td><td class="num">{{ r.baseline.pass_rate | fmt(".0%") }}</td><td class="num">{{ r.candidate.pass_rate | fmt(".0%") }}</td></tr>
   <tr><td>Cost per call</td><td class="num">{{ r.baseline.mean_cost_per_call_usd | usd }}</td><td class="num">{{ r.candidate.mean_cost_per_call_usd | usd }} ({{ r.cost_change_pct | pct }})</td></tr>
   <tr><td>95th-percentile latency</td><td class="num">{{ r.baseline.latency_p95_ms | fmt(".0f", " ms") }}</td><td class="num">{{ r.candidate.latency_p95_ms | fmt(".0f", " ms") }} ({{ r.latency_p95_change_pct | pct }})</td></tr>

@@ -79,7 +79,12 @@ def list_noise(records_dir: str | Path, suite_name: str | None = None) -> list[N
 def find_noise_floor(
     records_dir: str | Path, suite_name: str, suite_hash: str, target_name: str, fingerprint: str
 ) -> NoiseFloor | None:
-    """Latest record for this suite version and target; prefer the exact baseline fingerprint."""
+    """Noise floor for this suite version and target, pooled over all matching records.
+
+    Records on the exact baseline fingerprint are preferred. One A/A run can miss rare
+    variation (a run may see none at all), so the standard error and recommended tolerance are
+    the largest seen across the pooled records; the interval shown is the latest one.
+    """
     candidates = [
         r
         for r in list_noise(records_dir, suite_name)
@@ -88,12 +93,14 @@ def find_noise_floor(
     if not candidates:
         return None
     exact = [r for r in candidates if r.target_fingerprint == fingerprint]
-    chosen = (exact or candidates)[-1]
+    pool = exact or candidates
+    chosen = pool[-1]
     return NoiseFloor(
         noise_id=chosen.noise_id,
         created_at=chosen.created_at,
         difference=chosen.difference,
-        standard_error=chosen.standard_error,
-        recommended_tolerance=chosen.recommended_tolerance,
+        standard_error=max(r.standard_error for r in pool),
+        recommended_tolerance=max(r.recommended_tolerance for r in pool),
         exact_baseline=bool(exact),
+        measurements=len(pool),
     )

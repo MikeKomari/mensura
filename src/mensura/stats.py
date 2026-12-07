@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from scipy import stats
 
 # 95% confidence and 80% power: z(0.975) + z(0.80) = 1.960 + 0.842.
-_MDE_FACTOR = 2.80
+MDE_FACTOR = 2.80
 
 BootstrapMethod = Literal["percentile", "bca", "basic"]
 
@@ -118,7 +118,7 @@ def paired_bootstrap(
     return PairedResult(
         interval=Interval(mean=mean, low=low, high=high, confidence=confidence),
         standard_error=se,
-        minimum_detectable_change=_MDE_FACTOR * se,
+        minimum_detectable_change=MDE_FACTOR * se,
         n_cases=int(d.size),
         method=used,
     )
