@@ -38,6 +38,11 @@ uv run mensura noise   --suite suites/banking77-intents --target targets/banking
 uv run mensura compare --suite suites/banking77-intents \
     --baseline targets/banking77-baseline.yaml --candidate targets/banking77-regression-demo.yaml
 ```
+Web UI (comparisons, runs, suites, labelling, noise), local only by default:
+```bash
+(cd ui && npm ci && npm run export)   # once; builds the UI into the Python package
+uv run mensura serve                  # http://127.0.0.1:8765
+```
 Exit codes: `0` pass, `1` blocked, `2` error. An error never counts as a pass. Reports land in `.mensura/comparisons/<id>/` as `report.md`, `report.html` and `report.json`.
 
 ## Demo results
@@ -100,5 +105,6 @@ One A/A run found no variation at all; the next found some. A single noise measu
 ## Status
 - **Works:** suites, the three target kinds, all scorers, the LLM judge (rubric, cache, retries, pairwise order-swap), `calibrate` (agreement, Cohen's kappa, confusion table), runner (repeats, retries, cache, budget cap), `run`, `compare`, `noise`, the gate and its exit codes, Markdown/HTML/JSON reports, the demo suite.
 - **Also works:** `anonymize` (emails, Indonesian phones, NIK, NPWP, bank accounts, cards, titled names; stable placeholders; review report).
-- **Not built yet:** `serve` and the web UI (Phase 5), the GitHub Action (Phase 6). Pairwise judging is built and tested but not wired into the gate (v1 gates on pointwise scores only).
+- **Also works:** `serve` and the web UI (comparisons with filters and side-by-side answers, runs, suites, blind labelling, noise), covered by API tests and a Playwright end-to-end test (`cd ui && npm run e2e`).
+- **Not built yet:** the GitHub Action (Phase 6). Pairwise judging is built and tested but not wired into the gate (v1 gates on pointwise scores only).
 - **Measured numbers:** see Demo results. Judge agreement is `TBD`.

@@ -30,8 +30,8 @@ All paths are planned module locations under `src/mensura/`; today only `cli.py`
 | Anonymizer | Detect and replace personal data; review report | regex, optional NER | `anonymize/` |
 | Reports | Markdown, HTML, JSON | Jinja2 | `reports/` |
 | Run index | Rebuildable SQLite index for the UI | SQLite | `index.py` |
-| Serve API | Read API + label writes ([contract](api/openapi.yaml)) | FastAPI, uvicorn ([ADR 0008](adr/0008-serve-api-framework.md)) | `server/` |
-| Web UI | Five pages, built to static files and shipped inside the package | Next.js, TypeScript | `ui/` → `src/mensura/server/static/` |
+| Serve API | Read API + label writes ([contract](api/openapi.yaml)) | FastAPI, uvicorn ([ADR 0008](adr/0008-serve-api-framework.md)) | `serve/` |
+| Web UI | Five pages, built to static files and shipped inside the package | Next.js, TypeScript, Lucide icons | `ui/` → `src/mensura/serve/static/` (`npm run export`) |
 | GitHub Action | Install, compare, comment, fail the check | composite action | `action.yml` |
 
 ## File formats
@@ -159,7 +159,7 @@ Local SQLite stores are in [erd.puml](architecture/erd.puml): `index.sqlite` (ru
 **Cache key** = SHA-256 of: cache schema version, target name, target version, target fingerprint (hash of `fingerprint_files` and target config), canonical JSON of input and params, repeat number. The judge cache key adds the judge model and rubric hash.
 
 ## API contract
-[`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.0.3, validated with `openapi-spec-validator`). A test will check the served schema against it.
+[`docs/api/openapi.yaml`](api/openapi.yaml) (OpenAPI 3.0.3, validated with `openapi-spec-validator`). `tests/test_api_contract.py` checks that every documented operation is routed and nothing undocumented is exposed. Two behaviours the contract leaves open are decided as follows: a label's output snapshot is copied by the server from the run results (the client never sends it), and `GET /api/calibration` reports `stale` when there are enough labels but no calibration record matches them, because the server never calls the judge itself.
 
 ## Key flows
 - [PR gate](architecture/seq-compare-gate.puml)
@@ -179,7 +179,7 @@ Local SQLite stores are in [erd.puml](architecture/erd.puml): `index.sqlite` (ru
 
 ## Security
 - **Secrets:** API keys only from environment variables or GitHub secrets; never written to results, reports, cache or logs. A log filter masks known secret values. HTTP target headers come from named env vars, never from the YAML itself.
-- **Serve:** binds to `127.0.0.1`. Binding to anything else without `MENSURA_SERVE_PASSWORD` set refuses to start. HTTP Basic auth with constant-time compare. Write endpoint accepts JSON only and checks `Origin`/`Host` against the bound address.
+- **Serve:** binds to `127.0.0.1`. Binding to anything else without `MENSURA_SERVE_PASSWORD` set refuses to start. HTTP Basic auth with constant-time compare on every request, UI included. The `Host` header must be one the server serves (blocks DNS rebinding); a request whose `Origin` is another site gets 403; the label write accepts `application/json` only, which forces a CORS preflight the server never approves. Responses carry `X-Frame-Options: DENY`, `nosniff` and `no-referrer`; API responses are `no-store`.
 - **Shell targets** run an `argv` list without a shell. Target config is code, reviewed in PRs. Accepting that a reviewed target config can run any command in CI because it is reviewed like any other code; secrets are not available to pull requests from forks.
 - **Personal data:** suites must not contain real personal data; `mensura anonymize` prepares it first. Anonymizer mapping and review files stay local and git-ignored.
 
@@ -189,7 +189,7 @@ CLI logs to stderr (human-readable; `--log-json` for CI). Each run's manifest an
 ## Deployment and environments
 - Local: `uv sync`, then `uv run mensura ...`.
 - CI: the composite action installs Mensura from this repository at a pinned git ref with `uv tool install`, restores `.mensura/cache` with `actions/cache`, runs `mensura compare`, posts the comment, and exits with Mensura's code.
-- The web UI is built in CI with Node and copied into the Python package; end users need no Node.
+- The web UI is a static export (`output: export`); detail pages take the id in the query string (`/comparison/?id=…`) so no per-id pages are generated. `npm run export` builds it and copies it into `src/mensura/serve/static/` (git-ignored), which the wheel ships as a build artifact; end users need no Node. `mensura serve` uses the packaged copy, else `ui/out`, else serves the API with a page saying the UI is not built.
 - Distribution: git tags only in v1; no PyPI package.
 
 ## Rollback

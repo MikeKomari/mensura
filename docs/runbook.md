@@ -100,3 +100,10 @@ v1 is distributed through git tags only; there is no PyPI package.
 - **Fix:** if an item is personal data, replace it by hand in the output (or add a detector and a synthetic test case); if not (order numbers, reference codes), the output is fine to use. Also skim the output for names with no title, which are never detected.
 - **Roll back if the fix fails:** do not commit the output; delete it.
 - **Escalate to:** the data owner of the source file.
+
+## Web UI shows "not built" or will not start
+- **Symptom:** `mensura serve` prints "web UI not built", or refuses to start on a non-local address.
+- **Check:** `ls src/mensura/serve/static/index.html`; for a non-local `--host`, `echo ${MENSURA_SERVE_PASSWORD:+set}`.
+- **Fix:** `cd ui && npm ci && npm run export`; to share on a network, set `MENSURA_SERVE_PASSWORD` first. The gate never needs the UI (ADR 0007).
+- **Roll back if the fix fails:** use the HTML reports in `.mensura/comparisons/<id>/report.html`.
+- **Escalate to:** the Mensura maintainer.
