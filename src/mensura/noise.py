@@ -30,6 +30,8 @@ class NoiseRecord(BaseModel):
     recommended_tolerance: float
     method: str
     comparison_id: str
+    models: list[str] = []
+    """Models the baseline reported. Empty in records written before this field existed."""
 
 
 def record_from_report(report: ComparisonReport) -> NoiseRecord:
@@ -58,6 +60,7 @@ def record_from_report(report: ComparisonReport) -> NoiseRecord:
         recommended_tolerance=recommended_tolerance(report.standard_error, report.gate.confidence),
         method=report.bootstrap_method or "",
         comparison_id=report.comparison_id,
+        models=sorted(report.baseline.models),
     )
 
 
@@ -77,11 +80,17 @@ def list_noise(records_dir: str | Path, suite_name: str | None = None) -> list[N
 
 
 def find_noise_floor(
-    records_dir: str | Path, suite_name: str, suite_hash: str, target_name: str, fingerprint: str
+    records_dir: str | Path,
+    suite_name: str,
+    suite_hash: str,
+    target_name: str,
+    fingerprint: str,
+    models: list[str] | None = None,
 ) -> NoiseFloor | None:
     """Noise floor for this suite version and target, pooled over all matching records.
 
-    Records on the exact baseline fingerprint are preferred. One A/A run can miss rare
+    Records on the exact baseline fingerprint are preferred; otherwise only records whose
+    baseline reported the same model(s) are pooled, so a model change never inherits noise. One A/A run can miss rare
     variation (a run may see none at all), so the standard error and recommended tolerance are
     the largest seen across the pooled records; the interval shown is the latest one.
     """
@@ -93,7 +102,13 @@ def find_noise_floor(
     if not candidates:
         return None
     exact = [r for r in candidates if r.target_fingerprint == fingerprint]
+    if models:
+        # Another model's noise says nothing about this one: without exact records, pool only
+        # records from the same model(s). Old records without models are not comparable.
+        candidates = [r for r in candidates if sorted(r.models) == sorted(models)]
     pool = exact or candidates
+    if not pool:
+        return None
     chosen = pool[-1]
     return NoiseFloor(
         noise_id=chosen.noise_id,

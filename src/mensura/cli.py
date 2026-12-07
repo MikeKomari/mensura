@@ -252,7 +252,12 @@ def compare_cmd(
     base = side(baseline, baseline_run, "baseline")
     cand = side(candidate, candidate_run, "candidate")
     noise = find_noise_floor(
-        records, loaded.name, loaded.suite_hash, base.target_name, base.target_fingerprint
+        records,
+        loaded.name,
+        loaded.suite_hash,
+        base.target_name,
+        base.target_fingerprint,
+        models=base.models,
     )
     report = compare(
         loaded,
@@ -329,7 +334,12 @@ def noise(
         f"smallest detectable change {record.minimum_detectable_change:.4f}"
     )
     pooled = find_noise_floor(
-        records, loaded.name, loaded.suite_hash, record.target_name, record.target_fingerprint
+        records,
+        loaded.name,
+        loaded.suite_hash,
+        record.target_name,
+        record.target_fingerprint,
+        models=record.models,
     )
     assert pooled is not None
     typer.echo(
