@@ -1,0 +1,12 @@
+# Gate policy for the demo suite. See docs/TSD.md "Gate" and ADRs 0010-0016.
+tolerance: 0.06            # set from Gemini's noise (recommended 0.056, ADR 0016); re-check after measuring DeepSeek's noise
+confidence: 0.95
+bootstrap_resamples: 10000
+bootstrap_method: percentile
+seed: 1234
+critical_policy: all
+max_error_rate: 0.0
+cost_regression: { max_pct: 20, action: warn }
+latency_p95_regression: { max_pct: 25, action: warn }
+judge: { min_agreement: 0.80, min_kappa: 0.60, min_labels: 50 }
+budget_usd_per_run: 0.50

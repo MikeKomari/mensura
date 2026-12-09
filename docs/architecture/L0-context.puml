@@ -1,0 +1,24 @@
+@startuml L0-context
+title Mensura - L0 system context
+skinparam shadowing false
+skinparam rectangle { BackgroundColor #F5F5F5 }
+
+actor "AI engineer" as eng
+actor "Reviewer / PM\n(reads PR comments, labels cases)" as rev
+rectangle "Mensura\n(CLI + GitHub Action + web UI)" as mensura #D6EAF8
+rectangle "System under test\n(e.g. Scriba: HTTP endpoint,\nPython callable or shell command)" as sut
+rectangle "Nous Portal API\n(LLM gateway: demo target and judge)" as llm
+rectangle "GitHub\n(pull requests, Actions)" as gh
+
+eng --> mensura : runs suites, compares,\nreads reports (CLI)
+rev --> mensura : reads comparisons,\nenters human labels (browser)
+mensura --> sut : sends case input,\nreads JSON output
+mensura --> llm : judge prompts,\ndemo target prompts (HTTPS/JSON)
+gh --> mensura : runs the action on PRs\nthat change behaviour files
+mensura --> gh : PR comment (Markdown),\ncheck status (exit code)
+
+legend right
+  Blue box: the system being designed.
+  Grey boxes: external systems.
+endlegend
+@enduml

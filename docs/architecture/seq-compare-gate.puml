@@ -1,0 +1,42 @@
+@startuml seq-compare-gate
+title Key flow - pull request gate
+skinparam shadowing false
+participant "GitHub Action" as gha
+participant "CLI: compare" as cli
+participant "Runner" as runner
+database "Response cache" as cache
+participant "System under test" as sut
+participant "Judge (LLM via Nous Portal)" as judge
+participant "Comparison + gate" as gate
+participant "GitHub REST API" as gh
+
+gha -> cli : mensura compare --suite S\n--baseline T@base --candidate T@cand
+cli -> cli : load suite, gate.yaml, latest calibration\nand noise records; hash suite files
+loop baseline, then candidate
+  cli -> runner : run(target, suite, repeats=3)
+  loop each case x repeat (bounded concurrency)
+    runner -> cache : lookup(key)
+    alt cache hit
+      cache --> runner : stored response
+    else miss
+      runner -> sut : input (timeout, retries)
+      sut --> runner : JSON output or error
+      runner -> cache : store(key, response)
+    end
+    runner -> runner : score (exact, JSON fields,\nregex, schema, latency, cost)
+    opt suite uses the judge
+      runner -> judge : rubric + output (temperature 0)
+      judge --> runner : score + reason
+    end
+    runner -> runner : add cost; abort if over budget cap
+  end
+  runner --> cli : results.jsonl + manifest
+end
+cli -> gate : paired per-case differences
+gate -> gate : critical cases, error rate,\nbootstrap CI vs tolerance,\ncost and p95 latency, judge calibration
+gate --> cli : PASS / BLOCKED / ERROR + reasons
+cli -> cli : write report.md, .html, .json
+cli --> gha : exit 0 / 1 / 2
+gha -> gh : post report.md as PR comment
+gha -> gha : fail the check if exit != 0
+@enduml

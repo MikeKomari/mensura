@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Mensura local state (runs, cache, run index, labels stay local unless committed on purpose)
+.mensura/
+
+# Web UI
+ui/node_modules/
+ui/.next/
+ui/out/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+ui/e2e/.fixture/
+ui/test-results/
+ui/playwright-report/
+ui/next-env.d.ts
+ui/tsconfig.tsbuildinfo
+src/mensura/serve/static/

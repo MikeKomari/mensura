@@ -1,0 +1,13 @@
+# Demo baseline: the current production prompt.
+name: banking77-router
+version: baseline-v1
+kind: python
+python: { callable: "examples.banking77.target:classify" }
+fingerprint_files: [examples/banking77/prompts/baseline_v1.txt, examples/banking77/target.py]
+params:
+  model: deepseek/deepseek-v4.1-flash
+  prompt_file: examples/banking77/prompts/baseline_v1.txt
+  temperature: 0
+timeout_s: 60
+retries: 3
+concurrency: 6

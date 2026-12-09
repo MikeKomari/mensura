@@ -1,0 +1,23 @@
+@startuml seq-noise
+title Key flow - measure the noise floor (A/A)
+skinparam shadowing false
+participant "Engineer or CI" as user
+participant "CLI: noise" as cli
+participant "Runner" as runner
+database "Response cache" as cache
+participant "Comparison" as cmp
+collections "records/noise/*.json" as rec
+database "Run index" as index
+
+user -> cli : mensura noise --suite S --target T
+cli -> runner : run A (cache allowed)
+runner -> cache : lookups / stores
+runner --> cli : run A results
+cli -> runner : run B (cache bypassed, fresh calls)
+runner --> cli : run B results
+cli -> cmp : paired differences B - A
+cmp --> cli : A/A mean difference + 95% CI
+cli -> rec : write noise record\n(suite hash, target fingerprint, date)
+cli -> index : upsert (for the Noise page)
+cli --> user : noise report; warns if gate tolerance\nis tighter than the A/A interval
+@enduml

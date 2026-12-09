@@ -1,0 +1,62 @@
+@startuml L1-containers
+title Mensura - L1 containers
+skinparam shadowing false
+
+actor "AI engineer" as eng
+actor "Reviewer" as rev
+
+rectangle "GitHub" as gh {
+  rectangle "Composite action\n(action.yml)" as action
+}
+
+rectangle "Mensura (one Python package)" as mensura #D6EAF8 {
+  rectangle "CLI\n(typer: run, compare, noise,\ncalibrate, anonymize, serve)" as cli
+  rectangle "Serve API\n(FastAPI, 127.0.0.1 by default)" as api
+  rectangle "Web UI\n(static Next.js export)" as ui
+}
+
+rectangle "Repository files" as repo {
+  file "Suites\nsuites/<name>/suite.yaml\n+ cases.jsonl" as suites
+  file "Config\ngate.yaml, targets/*.yaml" as config
+  file "Human labels\nlabels/<suite>/*.jsonl" as labels
+  file "Records\nrecords/calibration/*.json\nrecords/noise/*.json" as records
+}
+
+rectangle "Local state (.mensura/)" as state {
+  file "Run results\nruns/<id>/manifest.json\n+ results.jsonl" as runs
+  file "Reports\ncomparisons/<id>/\nreport.md / .html / .json" as reports
+  database "Response cache\ncache.sqlite" as cache
+  database "Run index\nindex.sqlite" as index
+}
+
+rectangle "System under test" as sut
+rectangle "Nous Portal API\n(OpenAI-compatible LLM gateway)" as llm
+
+eng --> cli : shell commands
+action --> cli : runs compare,\nreads exit code 0/1/2
+action --> gh : posts report.md\nas PR comment (REST)
+cli --> suites : reads (read-only)
+cli --> config : reads
+cli --> labels : reads (calibrate)
+cli --> records : writes (calibrate, noise);\nreads (compare)
+cli --> sut : HTTP/JSON, Python call\nor stdin/stdout JSON
+cli --> llm : HTTPS/JSON\n(judge, demo target)
+cli --> cache : get/put responses (SQL)
+cli --> runs : writes JSONL
+cli --> reports : writes
+cli --> index : upserts run rows (SQL)
+rev --> ui : browser (HTTP)
+ui --> api : REST/JSON
+api --> index : queries (SQL)
+api --> runs : reads per-case detail
+api --> suites : reads (read-only)
+api --> labels : appends labels
+api --> records : reads (calibration, noise pages)
+
+legend right
+  Blue: Mensura containers. Files and databases live on local disk.
+  Repository files are reviewed in pull requests; local state is not.
+  The gate (exit code) reads only repository files and run results,
+  never the index or the UI.
+endlegend
+@enduml
