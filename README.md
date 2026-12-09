@@ -27,7 +27,7 @@ flowchart LR
 Detailed diagrams: [L0](docs/architecture/L0-context.puml), [L1](docs/architecture/L1-containers.puml).
 
 ### How the gate decides, in plain English
-Ask an LLM the same question twice and you can get two different answers. So a score that moves from 0.82 to 0.80 might mean nothing. Mensura measures that wobble first: it runs the current version against itself (the "noise floor"). Then, for a proposed change, it compares the two versions case by case and works out a range for how much better or worse the new one really is. If even the hopeful end of that range is worse than the allowed tolerance, the release is blocked. A case marked critical blocks on its own, whatever the average says. If anything goes wrong while measuring, the answer is "error", never "pass".
+Ask an LLM the same question twice and you can get two different answers. So a score that moves from 0.82 to 0.80 might mean nothing. Mensura measures that wobble first: it runs the current version against itself (the "noise floor"). Then, for a proposed change, it compares the two versions case by case and works out a range for how much better or worse the new one really is. If the worst end of that range is a bigger drop than the allowed tolerance, the release is blocked. A case marked critical blocks on its own, whatever the average says. If anything goes wrong while measuring, the answer is "error", never "pass".
 
 ## Quick start
 ```bash
