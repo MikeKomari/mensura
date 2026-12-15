@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "@fontsource-variable/instrument-sans";
+import "@fontsource-variable/geist-mono";
 import { Nav } from "@/components/Nav";
 import "./globals.css";
 
@@ -13,10 +15,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <header className="topbar">
-          <Nav />
-        </header>
-        <main>{children}</main>
+        <div className="shell">
+          <header className="rail">
+            <Nav />
+          </header>
+          <main>{children}</main>
+        </div>
       </body>
     </html>
   );

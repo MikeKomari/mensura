@@ -14,7 +14,7 @@ export function VerdictIcon({ verdict, size = 16 }: { verdict: Verdict; size?: n
 }
 
 export function VerdictBadge({ verdict }: { verdict: Verdict | null }) {
-  if (!verdict) return <span className="muted">none</span>;
+  if (!verdict) return <span className="none">none</span>;
   return (
     <span className={`verdict ${verdict}`}>
       <VerdictIcon verdict={verdict} />
@@ -47,6 +47,16 @@ export function useApi<T>(path: string | null, reloadKey = 0): State<T> {
 
 export function Loading<T>({ state, children }: { state: State<T>; children: (data: T) => React.ReactNode }) {
   if (state.error) return <div className="error-box" role="alert">Could not load this: {state.error}</div>;
-  if (state.loading || state.data === null) return <p className="muted" aria-live="polite">Loading…</p>;
+  if (state.loading || state.data === null) return <div className="skeleton" aria-live="polite" aria-label="Loading" />;
   return <>{children(state.data)}</>;
+}
+
+export function PageHeader({ eyebrow, title, lead }: { eyebrow: React.ReactNode; title: React.ReactNode; lead?: React.ReactNode }) {
+  return (
+    <header>
+      <p className="eyebrow">{eyebrow}</p>
+      <h1>{title}</h1>
+      {lead && <p className="lead">{lead}</p>}
+    </header>
+  );
 }

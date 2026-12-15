@@ -1,7 +1,7 @@
 "use client";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loading, useApi } from "@/components/ui";
+import { Loading, PageHeader, useApi } from "@/components/ui";
 import { api, type Calibration, type LabellingItem, type Suite, type SuiteSummary } from "@/lib/api";
 import { pretty, share } from "@/lib/format";
 
@@ -17,14 +17,14 @@ export default function LabellingPage() {
   const suite = useApi<Suite>(suiteName ? `/api/suites/${encodeURIComponent(suiteName)}` : null);
   return (
     <>
-      <h1>Labelling</h1>
-      <p className="lead">
-        Say whether each answer is good, using the rubric. Your labels decide whether the LLM judge can be trusted to block a release.
-        You see answers from different versions mixed together and unnamed, so you cannot favour one.
-      </p>
+      <PageHeader
+        eyebrow={<>Judge calibration <span className="sep">/</span> blind labels</>}
+        title="Labelling"
+        lead="Say whether each answer is good, using the rubric. Your labels decide whether the LLM judge can be trusted to block a release. You see answers from different versions mixed together and unnamed, so you cannot favour one."
+      />
       <Loading state={suites}>
         {(list) => (
-          <label>Suite
+          <label className="toolbar"><span className="field-label">Suite</span>
             <select value={suiteName} onChange={(e) => setSuiteName(e.target.value)}>
               {list.map((s) => <option key={s.name}>{s.name}</option>)}
             </select>
@@ -33,7 +33,7 @@ export default function LabellingPage() {
       </Loading>
       {suiteName && (
         <Loading state={suite}>
-          {(s) => s.rubric_id ? <Labeller suite={s.name} rubric={s.rubric_id} /> : <p>This suite has no LLM judge, so there is nothing to label.</p>}
+          {(s) => s.rubric_id ? <Labeller suite={s.name} rubric={s.rubric_id} /> : <p className="empty">This suite has no LLM judge, so there is nothing to label.</p>}
         </Loading>
       )}
     </>
@@ -52,15 +52,15 @@ function Labeller({ suite, rubric }: { suite: string; rubric: string }) {
   return (
     <>
       <Loading state={calibration}>{(c) => <CalibrationCard c={c} />}</Loading>
-      <p>
-        <label>Your name
+      <p className="toolbar">
+        <label><span className="field-label">Your name</span>
           <input type="text" value={name} maxLength={100} onChange={(e) => { setName(e.target.value); localStorage.setItem(NAME_KEY, e.target.value); }} placeholder="Shown next to your labels" />
         </label>
       </p>
       <Loading state={queue}>
         {() =>
           item === null ? (
-            <p>Nothing left to label. Run more versions on this suite to get new answers.</p>
+            <p className="empty">Nothing left to label. Run more versions on this suite to get new answers.</p>
           ) : (
             <Item key={`${item.run_id}:${item.case_id}:${item.repeat}`} item={item} suite={suite} rubric={rubric} labeller={name.trim()} remaining={remaining} onSaved={() => setReload((n) => n + 1)} />
           )
@@ -77,7 +77,17 @@ function CalibrationCard({ c }: { c: Calibration }) {
     calibrated: `The judge agrees with people on ${share(c.agreement)} of ${c.label_count} labels (kappa ${c.kappa?.toFixed(2)}). It may block releases.`,
     below_threshold: `The judge agrees on ${share(c.agreement)} (kappa ${c.kappa?.toFixed(2) ?? "n/a"}), below the ${share(c.thresholds.agreement)} and ${c.thresholds.kappa} needed. It is not used for blocking.`,
   }[c.status];
-  return <div className="panel" data-testid="calibration"><strong>Judge status</strong> <span className="muted">({c.judge_model})</span><p style={{ margin: "4px 0 0" }}>{text}</p></div>;
+  const progress = Math.min(1, c.label_count / Math.max(1, c.minimum_labels));
+  return (
+    <div className="panel" data-testid="calibration">
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <span className="field-label">Judge status · {c.judge_model}</span>
+        <span className="mono" style={{ color: c.status === "calibrated" ? "var(--pass)" : "var(--error)" }}>{c.status.replace(/_/g, " ")}</span>
+      </div>
+      <p style={{ margin: "8px 0 0" }}>{text}</p>
+      {c.status === "not_enough_labels" && <div className="progress" aria-hidden><span style={{ width: `${progress * 100}%` }} /></div>}
+    </div>
+  );
 }
 
 function Item({ item, suite, rubric, labeller, remaining, onSaved }: {
@@ -104,18 +114,21 @@ function Item({ item, suite, rubric, labeller, remaining, onSaved }: {
   }
   return (
     <section className="panel" aria-label="Answer to label">
-      <p className="muted">{remaining >= QUEUE_LIMIT ? `${QUEUE_LIMIT}+` : remaining} answer(s) left to label · case <code>{item.case_id}</code></p>
-      <div className="grid2">
-        <div><span className="muted">Customer request</span><pre>{pretty(item.input)}</pre></div>
-        <div><span className="muted">Reference</span><pre>{pretty(item.expected)}</pre></div>
+      <div className="repeat-head" style={{ marginBottom: 16 }}>
+        <span>case <code>{item.case_id}</code></span>
+        <span>{remaining >= QUEUE_LIMIT ? `${QUEUE_LIMIT}+` : remaining} answer(s) left to label</span>
       </div>
-      <span className="muted">Answer</span>
-      <pre data-testid="answer">{pretty(item.output)}</pre>
-      <details><summary>Rubric</summary><pre>{item.rubric_text}</pre></details>
-      <p><label style={{ display: "block" }}><span className="muted">Note (optional)</span><textarea value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} /></label></p>
-      <div className="filters">
-        <button className="btn pass" disabled={busy} onClick={() => save("pass")}><ThumbsUp size={16} strokeWidth={2} aria-hidden />Good (pass)</button>
-        <button className="btn fail" disabled={busy} onClick={() => save("fail")}><ThumbsDown size={16} strokeWidth={2} aria-hidden />Not good (fail)</button>
+      <div className="grid2">
+        <div><span className="field-label">Customer request</span><pre>{pretty(item.input)}</pre></div>
+        <div><span className="field-label">Reference</span><pre>{pretty(item.expected)}</pre></div>
+      </div>
+      <span className="field-label">Answer · version hidden</span>
+      <pre data-testid="answer" style={{ borderColor: "var(--line-strong)", fontSize: 14 }}>{pretty(item.output)}</pre>
+      <details style={{ margin: "8px 0 16px" }}><summary className="field-label" style={{ cursor: "pointer" }}>Rubric</summary><pre>{item.rubric_text}</pre></details>
+      <label style={{ display: "block" }}><span className="field-label">Note (optional)</span><textarea value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} /></label>
+      <div style={{ display: "flex", gap: 12, marginTop: 16, flexWrap: "wrap" }}>
+        <button className="btn pass big" disabled={busy} onClick={() => save("pass")}><ThumbsUp size={18} strokeWidth={2} aria-hidden />Good (pass)</button>
+        <button className="btn fail big" disabled={busy} onClick={() => save("fail")}><ThumbsDown size={18} strokeWidth={2} aria-hidden />Not good (fail)</button>
       </div>
       {error && <p className="error-box" role="alert">{error}</p>}
     </section>
