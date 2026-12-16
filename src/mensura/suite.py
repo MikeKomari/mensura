@@ -10,13 +10,13 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from mensura.scorers.base import MISSING, get_path
-from mensura.scorers.library import JsonFieldsScorer, ScorerConfig
+from mensura.scorers.library import JsonFieldsScorer, RetrievalScorer, ScorerConfig
 
 SUITE_FILE = "suite.yaml"
 CASES_FILE = "cases.jsonl"
@@ -46,15 +46,33 @@ class Case(BaseModel):
 
 
 class JudgeSettings(BaseModel):
-    """LLM judge settings for a suite (used from Phase 3)."""
+    """LLM judge settings for a suite.
+
+    ``kind: rubric`` scores the output 1-5 against ``rubric.md``. ``kind: faithfulness``
+    (ADR 0017) checks that each claim in the output is supported by the retrieved context
+    found at ``context_path``.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     model: str
+    kind: Literal["rubric", "faithfulness"] = "rubric"
     path: str | None = None
     weight: float = Field(default=1.0, ge=0.0)
     rubric_id: str = "default"
     pass_score: int = Field(default=4, ge=1, le=5)
+    context_path: str | None = None
+    context_text_key: str = "text"
+    max_context_chars: int = Field(default=12_000, ge=500, le=200_000)
+    min_supported: float = Field(default=1.0, gt=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _faithfulness_needs_context(self) -> JudgeSettings:
+        if self.kind == "faithfulness" and not self.context_path:
+            raise ValueError("a faithfulness judge needs context_path (where the context is)")
+        if self.kind == "rubric" and self.context_path:
+            raise ValueError("context_path is only used by a faithfulness judge")
+        return self
 
 
 class SuiteConfig(BaseModel):
@@ -177,6 +195,11 @@ def load_suite(folder: str | Path) -> Suite:
 def _check_expected(config: SuiteConfig, case: Case, where: str) -> None:
     """Fail at load time when a case lacks an expected field a scorer will compare against."""
     for scorer in config.scorers:
+        if isinstance(scorer, RetrievalScorer) and not scorer.relevant(case.expected):
+            raise SuiteError(
+                f"{where}: expected has no ids to retrieve for scorer {scorer.label!r} "
+                "(a non-empty list is needed)"
+            )
         if isinstance(scorer, JsonFieldsScorer):
             base = get_path(
                 case.expected,

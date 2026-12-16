@@ -24,6 +24,7 @@ from mensura.suite import Case, JudgeSettings
 from mensura.targets.runtime import TargetCallError, TargetResponse, Usage
 
 JUDGE_PROMPT_VERSION = "judge-v1"
+FAITHFULNESS_PROMPT_VERSION = "faithfulness-v1"
 
 _POINTWISE_SYSTEM = """You are a strict, fair evaluator. Score ONE response against the rubric below.
 
@@ -46,6 +47,28 @@ RUBRIC
 {rubric}"""
 
 
+_FAITHFULNESS_SYSTEM = """You check whether an ANSWER is supported by the CONTEXT that was retrieved for it.
+
+Steps:
+1. List every factual claim the answer makes. Ignore greetings, hedges and questions. If the answer makes no factual claim (for example, it says it does not know), return an empty list.
+2. For each claim, decide whether the CONTEXT states it or directly implies it. Only the context counts: general knowledge, plausibility and the request do not.
+3. Longer is not better: judge each claim, not the length or tone of the answer.
+4. Answer with JSON only: {{"claims": [{{"claim": "<the claim>", "supported": true | false, "evidence": "<short quote from the context, or empty>"}}]}}
+
+GUIDANCE FROM THE SUITE OWNER
+{rubric}"""
+
+
+class Claim(BaseModel):
+    claim: str = Field(min_length=1, max_length=1000)
+    supported: bool
+    evidence: str = Field(default="", max_length=2000)
+
+
+class FaithVerdict(BaseModel):
+    claims: list[Claim] = Field(max_length=50)
+
+
 class PointVerdict(BaseModel):
     score: int = Field(ge=1, le=5)
     reason: str = Field(min_length=1, max_length=2000)
@@ -58,6 +81,34 @@ class PairVerdict(BaseModel):
 
 def rubric_hash(rubric: str) -> str:
     return hashlib.sha256((JUDGE_PROMPT_VERSION + "\0" + rubric).encode()).hexdigest()
+
+
+def judge_hash(settings: JudgeSettings, rubric: str) -> str:
+    """Identity of the judge's instructions; cache entries and calibrations are tied to it.
+
+    Rubric judging keeps ``rubric_hash`` unchanged so existing calibration records stay valid.
+    """
+    if settings.kind == "faithfulness":
+        return hashlib.sha256((FAITHFULNESS_PROMPT_VERSION + "\0" + rubric).encode()).hexdigest()
+    return rubric_hash(rubric)
+
+
+def render_context(value: Any, text_key: str) -> str:
+    """Retrieved context as numbered plain text; ``""`` when there is none."""
+    if value is MISSING or value is None:
+        return ""
+    items = value if isinstance(value, list) else [value]
+    parts: list[str] = []
+    for i, item in enumerate(items, start=1):
+        if isinstance(item, dict):
+            text = item.get(text_key)
+            label = item.get("id", i)
+            body = text if isinstance(text, str) else _render(item)
+        else:
+            label, body = i, _render(item)
+        if body.strip():
+            parts.append(f"[{label}] {body.strip()}")
+    return "\n\n".join(parts)
 
 
 def _render(value: Any) -> str:
@@ -76,7 +127,7 @@ class JudgeResult:
     result: ScoreResult
     cost_usd: float | None
     fresh: bool
-    raw_score: int
+    raw_score: int | None  # 1-5 for rubric judging; None for faithfulness
 
 
 class Judge:
@@ -96,7 +147,7 @@ class Judge:
             raise ValueError("the rubric must state that length is not quality (bias control)")
         self.settings = settings
         self.rubric = rubric
-        self.rubric_hash = rubric_hash(rubric)
+        self.rubric_hash = judge_hash(settings, rubric)
         self.provider = provider
         self.cache = cache
 
@@ -105,13 +156,23 @@ class Judge:
         return "(missing)" if value is MISSING else value
 
     async def _ask(
-        self, system: str, user: str, key_payload: dict[str, Any], use_cache: bool
+        self,
+        system: str,
+        user: str,
+        key_payload: dict[str, Any],
+        use_cache: bool,
+        max_tokens: int = 300,
     ) -> tuple[str, float | None, bool]:
+        fingerprint = (
+            FAITHFULNESS_PROMPT_VERSION
+            if self.settings.kind == "faithfulness"
+            else JUDGE_PROMPT_VERSION
+        )
         key = cache_key(
             namespace="judge",
             name=self.settings.model,
             version=self.rubric_hash,
-            fingerprint=JUDGE_PROMPT_VERSION,
+            fingerprint=fingerprint,
             payload=key_payload,
             repeat=0,
         )
@@ -122,7 +183,7 @@ class Judge:
                 [Message("system", system), Message("user", user)],
                 model=self.settings.model,
                 temperature=0.0,
-                max_tokens=300,
+                max_tokens=max_tokens,
                 json_mode=True,
             )
         except ProviderError as exc:
@@ -141,6 +202,8 @@ class Judge:
         return completion.text, completion.cost_usd, True
 
     async def score(self, case: Case, output: Any, use_cache: bool = True) -> JudgeResult:
+        if self.settings.kind == "faithfulness":
+            return await self._score_faithfulness(case, output, use_cache)
         subject = self._subject(output)
         user = _user_message(case.input, case.expected, subject)
         system = _POINTWISE_SYSTEM.format(rubric=self.rubric)
@@ -168,6 +231,61 @@ class Judge:
                 cost_total,
                 fresh_any,
                 verdict.score,
+            )
+        raise TargetCallError("judge returned malformed output twice", retryable=False)
+
+    async def _score_faithfulness(self, case: Case, output: Any, use_cache: bool) -> JudgeResult:
+        """Share of the answer's claims supported by the retrieved context (ADR 0017)."""
+        settings = self.settings
+        context = render_context(get_path(output, settings.context_path), settings.context_text_key)
+        if not context:
+            return JudgeResult(
+                ScoreResult(score=0.0, passed=False, detail="no retrieved context"),
+                None,
+                False,
+                None,
+            )
+        cut = len(context) > settings.max_context_chars
+        if cut:
+            context = context[: settings.max_context_chars]
+        answer = self._subject(output)
+        user = f"REQUEST\n{_render(case.input)}\n\nCONTEXT\n{context}\n\nANSWER\n{_render(answer)}"
+        system = _FAITHFULNESS_SYSTEM.format(rubric=self.rubric)
+        cost_total, fresh_any = 0.0, False
+        for attempt in range(2):  # one retry on malformed output, then it is an error
+            payload = {
+                "mode": "faithfulness",
+                "input": case.input,
+                "context": context,
+                "response": answer,
+                "attempt": attempt,
+            }
+            text, cost, fresh = await self._ask(system, user, payload, use_cache, max_tokens=1200)
+            cost_total += cost or 0.0
+            fresh_any = fresh_any or fresh
+            try:
+                verdict = FaithVerdict.model_validate_json(text)
+            except ValidationError:
+                continue
+            total = len(verdict.claims)
+            supported = sum(1 for c in verdict.claims if c.supported)
+            value = supported / total if total else 1.0
+            passed = value >= settings.min_supported - 1e-9
+            if total == 0:
+                detail = "no factual claims"
+            else:
+                detail = f"{supported} of {total} claims supported"
+                unsupported = [c.claim for c in verdict.claims if not c.supported]
+                if unsupported:
+                    shown = "; ".join(f'"{x[:80]}"' for x in unsupported[:3])
+                    detail += f"; unsupported: {shown}"
+            if cut:
+                detail += f" (context cut to {settings.max_context_chars} characters)"
+            return JudgeResult(
+                ScoreResult(score=value, passed=passed, detail=detail),
+                cost_total,
+                fresh_any,
+                None,
             )
         raise TargetCallError("judge returned malformed output twice", retryable=False)
 

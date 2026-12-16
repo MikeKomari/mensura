@@ -8,7 +8,7 @@ from typing import Literal
 from mensura.calibrate import list_calibrations
 from mensura.compare import JudgeStatus
 from mensura.gate import GateConfig
-from mensura.judge.core import rubric_hash
+from mensura.judge.core import judge_hash
 from mensura.suite import Suite
 
 
@@ -21,7 +21,7 @@ def judge_status(suite: Suite, gate: GateConfig, records: Path) -> JudgeStatus:
     settings = suite.config.judge
     if settings is None or suite.rubric is None:
         return JudgeStatus()
-    current_rubric = rubric_hash(suite.rubric)
+    current_rubric = judge_hash(settings, suite.rubric)
     history = [
         r for r in list_calibrations(records, suite.name) if r.rubric_id == settings.rubric_id
     ]

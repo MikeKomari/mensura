@@ -10,7 +10,7 @@ rectangle "GitHub" as gh {
 }
 
 rectangle "Mensura (one Python package)" as mensura #D6EAF8 {
-  rectangle "CLI\n(typer: run, compare, noise,\ncalibrate, anonymize, serve)" as cli
+  rectangle "CLI\n(typer: run, compare, noise,\ncalibrate, anonymize, redteam, serve)" as cli
   rectangle "Serve API\n(FastAPI, 127.0.0.1 by default)" as api
   rectangle "Web UI\n(static Next.js export)" as ui
 }

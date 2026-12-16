@@ -28,7 +28,9 @@ LLM output varies between runs even when nothing changed. Teams change a prompt 
 ## Scope
 **In (v1):** CLI (`run`, `compare`, `noise`, `calibrate`, `anonymize`, `serve`); suites as files; three target kinds (HTTP, Python callable, shell command); non-judge scorers; LLM judge with rubric, bias controls and calibration; response cache; cost tracking and budget cap; gate with exit codes; Markdown, HTML and JSON reports; anonymizer for Indonesian personal data; web UI (runs, comparison, suite browser, labelling, noise); reusable GitHub composite action; demo suite and a `regression-demo` candidate.
 
-**Out (v1):** running or editing suites from the UI; multi-user accounts; a hosted service; production traffic monitoring; RAG-specific metrics; automated red-teaming; target kinds beyond the three listed.
+**Out (v1):** running or editing suites from the UI; multi-user accounts; a hosted service; production traffic monitoring; target kinds beyond the three listed.
+
+**In (v1.1, added 2026-12-16):** RAG metrics (retrieval scorer, faithfulness judge; [ADR 0017](adr/0017-rag-metrics.md)) and a template-based red-team generator ([ADR 0018](adr/0018-red-team-generator.md)). Still out: LLM-generated attacks, LLM-graded context recall, more than one judge per suite.
 
 ## Requirements
 | ID | Requirement | Priority |
@@ -53,6 +55,10 @@ LLM output varies between runs even when nothing changed. Teams change a prompt 
 | R-18 | Report states the smallest change the suite can detect. | Should |
 | R-19 | PR comment links to the UI comparison page when a report URL is configured. | Should |
 | R-20 | Judge from a different model family than the target (demo: Google target, OpenAI judge via Nous Portal). | Should |
+| R-21 | `retrieval` scorer: recall, precision, reciprocal rank or hit of retrieved document ids against the ids a case must retrieve; no model call. (v1.1) | Must |
+| R-22 | `faithfulness` judge kind: share of the answer's claims supported by the retrieved context the target returned; same cache, budget and calibration rules as the rubric judge. (v1.1) | Must |
+| R-23 | `mensura redteam`: writes a new suite from an existing one with prompt-injection, jailbreak, personal-data and (optional) prompt-leak attacks; every case critical; same inputs give the same files. (v1.1) | Must |
+| R-24 | `no_pii` scorer: fails when the output contains personal data found by the anonymizer's detectors. (v1.1) | Must |
 
 ## Acceptance criteria
 1. `mensura run`, `compare`, `noise`, `calibrate` and `anonymize` work on the demo suite.

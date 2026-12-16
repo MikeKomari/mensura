@@ -9,7 +9,7 @@ flowchart LR
     eng([AI engineer])
     rev([Reviewer / PM])
     subgraph M[Mensura]
-      cli[CLI<br/>run, compare, noise,<br/>calibrate, anonymize, serve]
+      cli[CLI<br/>run, compare, noise,<br/>calibrate, anonymize,<br/>redteam, serve]
       ui[Web UI + serve API]
     end
     sut[System under test<br/>e.g. Scriba]
@@ -43,6 +43,13 @@ Web UI (comparisons, runs, suites, labelling, noise), local only by default:
 (cd ui && npm ci && npm run export)   # once; builds the UI into the Python package
 uv run mensura serve                  # http://127.0.0.1:8765
 ```
+Red-team suite from any suite (no model call; review the files, then commit them):
+```bash
+uv run mensura redteam --suite suites/banking77-intents --field message \
+    --out suites/banking77-intents-redteam      # add --attacks leak --forbid "<text from your system prompt>" for prompt leaks
+```
+RAG features: add a `retrieval` scorer and a `faithfulness` judge to the suite (see [TSD: RAG metrics](docs/TSD.md#rag-metrics-v11-adr-0017)).
+
 Exit codes: `0` pass, `1` blocked, `2` error. An error never counts as a pass. Reports land in `.mensura/comparisons/<id>/` as `report.md`, `report.html` and `report.json`.
 
 ## Use it in GitHub Actions
@@ -130,5 +137,7 @@ One A/A run found no variation at all; the next found some. A single noise measu
 - **Works:** suites, the three target kinds, all scorers, the LLM judge (rubric, cache, retries, pairwise order-swap), `calibrate` (agreement, Cohen's kappa, confusion table), runner (repeats, retries, cache, budget cap), `run`, `compare`, `noise`, the gate and its exit codes, Markdown/HTML/JSON reports, the demo suite.
 - **Also works:** `anonymize` (emails, Indonesian phones, NIK, NPWP, bank accounts, cards, titled names; stable placeholders; review report).
 - **Also works:** `serve` and the web UI (comparisons with filters and side-by-side answers, runs, suites, blind labelling, noise), covered by API tests and a Playwright end-to-end test (`cd ui && npm run e2e`).
-- **Not built yet:** the GitHub Action (Phase 6). Pairwise judging is built and tested but not wired into the gate (v1 gates on pointwise scores only).
+- **Also works:** the GitHub Action (`action.yml`): compares a pull request with its base commit, posts a PR comment and fails the check when blocked.
+- **New in v1.1:** RAG metrics (a `retrieval` scorer for recall, precision, MRR or hit on retrieved document ids, and a `faithfulness` judge that checks each claim against the retrieved context; [ADR 0017](docs/adr/0017-rag-metrics.md)), `mensura redteam` (writes a critical attack suite from any suite: prompt injection, jailbreak, personal-data echo, prompt leak; [ADR 0018](docs/adr/0018-red-team-generator.md)) and a `no_pii` scorer. Covered by unit tests with a fake model; not yet run against a live model.
+- **Not wired yet:** pairwise judging is built and tested but not part of the gate (the gate uses pointwise scores only).
 - **Measured numbers:** see Demo results. Judge agreement is `TBD`.

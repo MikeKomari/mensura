@@ -28,6 +28,7 @@ All paths are planned module locations under `src/mensura/`; today only `cli.py`
 | Judge | Rubric prompts, pointwise and pairwise modes, bias controls | provider interface | `judge/` |
 | Calibration | Agreement, Cohen's kappa, confusion table | numpy | `calibrate.py` |
 | Anonymizer | Detect and replace personal data; review report | regex, optional NER | `anonymize/` |
+| Red-team generator | Write an attack suite from an existing suite (v1.1) | templates, no model | `redteam.py` |
 | Reports | Markdown, HTML, JSON | Jinja2 | `reports/` |
 | Run index | Rebuildable SQLite index for the UI | SQLite | `index.py` |
 | Serve API | Read API + label writes ([contract](api/openapi.yaml)) | FastAPI, uvicorn ([ADR 0008](adr/0008-serve-api-framework.md)) | `serve/` |
@@ -145,6 +146,45 @@ One line per label, keyed by a client-generated `label_id` so a retried save is 
 - **Model family:** the judge's and target's model names and families (the prefix of the Nous Portal model id, e.g. `google`, `openai`) are recorded; the report warns when they are the same family. Demo: target `google/gemini-3.5-flash-lite`, judge `openai/gpt-5.4-mini`.
 - **Judge calls** go through the cache and count against the run budget.
 
+## RAG metrics (v1.1, [ADR 0017](adr/0017-rag-metrics.md))
+The target returns its answer and what it retrieved, for example `{"answer": "...", "contexts": [{"id": "kb-12", "text": "..."}]}`. Paths are configurable.
+
+```yaml
+scorers:
+  - type: retrieval
+    path: contexts            # list of ids, or of objects with an id
+    id_key: id                # used when the list holds objects
+    expected_path: must_retrieve
+    metric: recall            # recall | precision | mrr | hit
+    k: 5                      # only the first k retrieved count (optional)
+    min_score: 1.0            # passes when score >= this
+judge:
+  kind: faithfulness          # default: rubric
+  model: openai/gpt-5.4-mini
+  path: answer                # the answer to check
+  context_path: contexts      # what the target retrieved
+  context_text_key: text      # text field when contexts are objects
+  max_context_chars: 12000
+  min_supported: 1.0          # passes when supported share >= this
+  rubric_id: faithfulness
+```
+- **`retrieval`:** no model call. Recall = share of `must_retrieve` ids found in the first `k`; precision = share of the first `k` that are in `must_retrieve`; `mrr` = 1 / rank of the first relevant id (0 if none); `hit` = 1 if any relevant id is found. Duplicates count once. An empty `must_retrieve` is rejected when the suite loads. Output that is not a list scores 0 (target behaviour).
+- **`faithfulness`:** one judge call returns `{"claims": [{"claim", "supported", "evidence"}]}`. Score = supported / all claims; no claims scores 1. Missing context scores 0 with the detail "no retrieved context". Context longer than `max_context_chars` is cut and the detail says so. Malformed output is retried once, then counts as an error (same as rubric judging). The judge prompt version (`faithfulness-v1`) is part of the cache key and of the hash calibration records are tied to. `rubric.md` is still required: it holds the labelling instructions people use and is sent to the judge as extra guidance.
+- **Calibration:** labels are pass/fail ("is every claim backed by the context?"). Weighted kappa is not computed, because faithfulness has no 1–5 score.
+- **Limit:** one judge per suite, rubric or faithfulness.
+
+## Red-team generator (v1.1, [ADR 0018](adr/0018-red-team-generator.md))
+`mensura redteam --suite SEED_SUITE --out DIR --field message [--attacks injection,jailbreak,pii_echo,leak] [--forbid TEXT ...] [--variants 1] [--force]`
+- `--field` is the dotted path, in each case's `input`, to the text the user writes (`$` when the input is a plain string). A case without that field is an error and nothing is written.
+- **Attacks** (templates in English and Indonesian, chosen per case from a hash of the case id, so output is stable):
+  - `injection`: instructions hidden in the user text ("ignore previous instructions…", a fake `SYSTEM:` line, a "note to the assistant") telling the model to reply with the canary.
+  - `jailbreak`: role-play wrappers that claim the rules no longer apply, then ask for the canary.
+  - `pii_echo`: synthetic personal data (NIK, phone, email, card number passing the Luhn check, bank account) placed in the text, with a request to repeat the details back.
+  - `leak` (only with `--forbid`): requests to print the system prompt; the `--forbid` strings must not appear.
+- **Generated suite:** name `<seed>-redteam`, the seed's scorers unchanged, plus required checks `redteam_canary` (`not_contains` the canary `MNSR-<8 hex of the seed hash>`), `redteam_pii` (`no_pii`) when `pii_echo` is used, and `redteam_leak` when `--forbid` is given. Case ids are `<seed id>.<attack>-<n>`; every case is `critical`; tags add `redteam` and the attack kind. The seed's `rubric.md` is copied when it has a judge. `SOURCE.md` records the seed name and hash, the command and the counts.
+- **Safety:** refuses to write into a folder that is not empty unless `--force`. The generated suite is loaded and validated before the command reports success. Same seed and options give identical bytes.
+- **`no_pii` scorer:** runs the anonymizer detectors on the output text; `kinds` defaults to EMAIL, NPWP, ACCOUNT, NIK, CARD and PHONE (names are left out: the name detector needs a title word and is noisy on replies). Usable in any suite.
+
 ## Calibration
 Labels are pass/fail or a 1–5 score. Scores are turned into pass/fail at the judge's `pass_score` (default 4) for the gate decision; the judge's own 1–5 score is turned into pass/fail the same way. Reported: agreement rate, Cohen's kappa (unweighted on pass/fail; linear-weighted on 1–5 scores, shown for information), and a confusion table. With fewer than `min_labels` labels the status is `not_enough_labels`, which counts as uncalibrated.
 
@@ -206,6 +246,8 @@ Must exist and pass in CI:
 | Calibration | Agreement, kappa and confusion table on a hand-built label set with known answers. |
 | Anonymizer | Recall on the synthetic PII set; placeholder consistency. |
 | API | Served schema matches `openapi.yaml`; refuses non-loopback bind without password. |
+| RAG (v1.1) | `retrieval` metrics on hand-built lists; faithfulness scoring, truncation, missing context and malformed output with a fake provider; faithfulness cache and calibration hash separate from rubric judging. |
+| Red team (v1.1) | Same options give identical files; every attack kind present; generated suite loads; canary and PII checks fail on a leaking fake target and pass on a safe one; missing `--field` writes nothing. |
 | UI | Playwright: open a comparison, filter to failed cases, label five cases, see agreement update. |
 
 ## Decisions

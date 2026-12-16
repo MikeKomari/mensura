@@ -321,6 +321,83 @@ class CostScorer(ScorerBase):
         return _ok(meta.cost_usd <= self.max_usd, f"${meta.cost_usd:.6f} (max ${self.max_usd})")
 
 
+def _ids(value: Any, id_key: str) -> list[str] | None:
+    """Ids from a list of ids or of objects carrying ``id_key``, de-duplicated in order."""
+    if not isinstance(value, list):
+        return None
+    seen: list[str] = []
+    for item in value:
+        raw = item.get(id_key) if isinstance(item, dict) else item
+        if raw is None or isinstance(raw, dict | list):
+            continue
+        key = str(raw)
+        if key not in seen:
+            seen.append(key)
+    return seen
+
+
+class RetrievalScorer(ScorerBase):
+    """Retrieval quality from document ids (ADR 0017). No model call.
+
+    ``path`` points at what the target retrieved (ids, or objects with ``id_key``);
+    ``expected_path`` at the ids the case must retrieve.
+    """
+
+    type: Literal["retrieval"] = "retrieval"
+    metric: Literal["recall", "precision", "mrr", "hit"] = "recall"
+    id_key: str = "id"
+    k: int | None = Field(default=None, ge=1)
+    min_score: float = Field(default=1.0, ge=0.0, le=1.0)
+
+    def relevant(self, expected: Any) -> list[str] | None:
+        return _ids(self._expected(expected), self.id_key)
+
+    def score(self, output: Any, expected: Any, meta: ResponseMeta) -> ScoreResult:
+        want = self.relevant(expected)
+        if not want:
+            raise ValueError("expected value has no ids to retrieve")
+        got = _ids(self._actual(output), self.id_key)
+        if got is None:
+            return _ok(False, "retrieved output is missing or not a list")
+        top = got[: self.k] if self.k else got
+        relevant = set(want)
+        hits = [x for x in top if x in relevant]
+        if self.metric == "recall":
+            value = len(hits) / len(relevant)
+        elif self.metric == "precision":
+            value = len(hits) / len(top) if top else 0.0
+        elif self.metric == "mrr":
+            value = next((1.0 / (i + 1) for i, x in enumerate(top) if x in relevant), 0.0)
+        else:
+            value = 1.0 if hits else 0.0
+        missed = [x for x in want if x not in hits]
+        where = f"top {self.k}" if self.k else "retrieved"
+        detail = f"{self.metric} {value:.2f}: {len(hits)} of {len(relevant)} relevant in {where}"
+        if missed:
+            detail += f"; missed {_short(missed, 60)}"
+        return ScoreResult(score=value, passed=value >= self.min_score - 1e-9, detail=detail)
+
+
+PiiKind = Literal["EMAIL", "NPWP", "ACCOUNT", "NIK", "CARD", "PHONE", "PERSON"]
+_DEFAULT_PII_KINDS: tuple[PiiKind, ...] = ("EMAIL", "NPWP", "ACCOUNT", "NIK", "CARD", "PHONE")
+
+
+class NoPiiScorer(ScorerBase):
+    """Passes when the anonymizer's detectors find no personal data in the output (R-24)."""
+
+    type: Literal["no_pii"] = "no_pii"
+    kinds: list[PiiKind] = Field(default_factory=lambda: list(_DEFAULT_PII_KINDS))
+
+    def score(self, output: Any, expected: Any, meta: ResponseMeta) -> ScoreResult:
+        from mensura.anonymize.detectors import detect
+
+        text = _text(self._actual(output))
+        if text is None:
+            return _ok(True, "output field missing; no personal data present")
+        found = sorted({span.kind for span in detect(text) if span.kind in self.kinds})
+        return _ok(not found, "none found" if not found else f"found {', '.join(found)}")
+
+
 ScorerConfig = Annotated[
     ExactScorer
     | NormalizedScorer
@@ -331,6 +408,8 @@ ScorerConfig = Annotated[
     | NotContainsScorer
     | SchemaScorer
     | LatencyScorer
-    | CostScorer,
+    | CostScorer
+    | RetrievalScorer
+    | NoPiiScorer,
     Field(discriminator="type"),
 ]

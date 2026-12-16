@@ -20,3 +20,5 @@ Each record explains one decision: the problem, what we chose, what we rejected 
 | [0014](0014-nous-portal-llm-provider.md) | Use the Nous Portal as the LLM provider | Accepted | 2026-12-07 |
 | [0015](0015-percentile-bootstrap.md) | Use the percentile bootstrap, not BCa | Accepted | 2026-12-07 |
 | [0016](0016-recommended-tolerance.md) | Recommend a tolerance of about 4.3 × the A/A standard error | Accepted | 2026-12-07 |
+| [0017](0017-rag-metrics.md) | RAG metrics: a deterministic retrieval scorer and a faithfulness judge | Accepted | 2026-12-16 |
+| [0018](0018-red-team-generator.md) | Red-team cases come from fixed templates, written out as a normal suite | Accepted | 2026-12-16 |

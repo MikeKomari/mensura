@@ -424,10 +424,10 @@ def calibrate(
 
     results = asyncio.run(judge_all())
     human = [x.binary(settings.pass_score) for x in chosen]
-    machine: list[Binary] = [
-        "pass" if r.raw_score >= settings.pass_score else "fail" for r in results
-    ]
-    all_scored = all(x.score is not None for x in chosen)
+    machine: list[Binary] = ["pass" if r.result.passed else "fail" for r in results]
+    all_scored = all(x.score is not None for x in chosen) and all(
+        r.raw_score is not None for r in results
+    )
     stats, wk, passed, explanation = evaluate_calibration(
         human=human,
         judge=machine,
@@ -520,6 +520,56 @@ def anonymize(
     if review.leftovers:
         _err(f"{len(review.leftovers)} item(s) need a person to check (see the review). Exit 1.")
         raise typer.Exit(code=ExitCode.BLOCKED)
+
+
+@app.command()
+@fail_closed
+def redteam(
+    suite_dir: SuiteOpt,
+    out: Annotated[Path, typer.Option("--out", help="Folder for the generated suite.")],
+    field: Annotated[
+        str,
+        typer.Option(
+            "--field",
+            help="Dotted path to the user's text in each case input ('$' if the input is text).",
+        ),
+    ],
+    attacks: Annotated[
+        str | None,
+        typer.Option(
+            "--attacks",
+            help="Comma-separated: injection, jailbreak, pii_echo, leak. "
+            "Default: injection,jailbreak,pii_echo.",
+        ),
+    ] = None,
+    forbid: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--forbid", help="Text that must never appear in output (needed by the leak attack)."
+        ),
+    ] = None,
+    variants: Annotated[
+        int, typer.Option("--variants", help="Templates per attack per case (1-5).")
+    ] = 1,
+    force: Annotated[
+        bool, typer.Option("--force", help="Overwrite the suite files in a non-empty --out.")
+    ] = False,
+) -> None:
+    """Write a red-team suite from an existing suite (ADR 0018). Exit 0 written, 2 error."""
+    from mensura.redteam import RedTeamOptions, parse_attacks, write_redteam
+
+    options = RedTeamOptions(
+        field=field,
+        attacks=parse_attacks(attacks),
+        forbid=tuple(forbid or ()),
+        variants=variants,
+    )
+    result = write_redteam(suite_dir, out, options, force=force)
+    counts = ", ".join(f"{k} {v}" for k, v in result.counts.items())
+    typer.echo(
+        f"wrote suite {result.suite_name!r} to {result.out_dir}: {result.case_count} case(s) ({counts})"
+    )
+    _err(f"canary: {result.canary}; every case is critical. Review the files, then commit them.")
 
 
 @app.command()

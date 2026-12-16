@@ -29,7 +29,7 @@ from mensura import __version__
 from mensura.calibrate import Label, append_label, labels_path, list_calibrations, read_labels
 from mensura.gate import GateConfig, load_gate
 from mensura.index import connect, refresh_index
-from mensura.judge.core import rubric_hash
+from mensura.judge.core import judge_hash
 from mensura.runs import RunStore
 from mensura.suite import Suite, SuiteError, load_suite
 
@@ -439,7 +439,7 @@ def create_app(settings: Settings) -> FastAPI:
         }
         if count < t.min_labels:
             return out | {"status": "not_enough_labels"}
-        current = rubric_hash(s.rubric)
+        current = judge_hash(s.config.judge, s.rubric)
         matching = [
             c
             for c in list_calibrations(settings.records, suite)
